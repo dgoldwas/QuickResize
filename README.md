@@ -87,13 +87,13 @@ py -m pytest tests
 ## Build
 
 ```powershell
-./build.ps1             # dist\QuickResize.exe and the portable folder and zip
-./build-installer.ps1   # all of the above, plus dist\QuickResize-<version>-Setup.exe
+./packaging/build.ps1             # dist\QuickResize.exe and the portable folder and zip
+./packaging/build-installer.ps1   # all of the above, plus dist\QuickResize-<version>-Setup.exe
 ```
 
-`build.ps1` runs the tests in a private `.venv`, then creates `dist\QuickResize.exe`, the `dist\QuickResize` folder, and its archive `dist\QuickResize-<version>-portable.zip`. The build recipe, including what is left out to keep them small, is in `QuickResize.spec`.
+`packaging\build.ps1` runs the tests in a private `.venv`, then creates `dist\QuickResize.exe`, the `dist\QuickResize` folder, and its archive `dist\QuickResize-<version>-portable.zip`. The build recipe, including what is left out to keep them small, is in `packaging\QuickResize.spec`.
 
-`build-installer.ps1` also packs the folder into an installer with [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup --scope user`), from `installer\QuickResize.iss`. Add `-Install` to install it on this PC, or `-Release` to publish GitHub release `v<version>` with all three downloads. Installed copies only offer releases that include a `-Setup.exe`.
+`packaging\build-installer.ps1` also packs the folder into an installer with [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup --scope user`), from `packaging\QuickResize.iss`. Add `-Install` to install it on this PC, or `-Release` to publish GitHub release `v<version>` with all three downloads. Installed copies only offer releases that include a `-Setup.exe`.
 
 ## Release versioning
 

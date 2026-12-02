@@ -2,7 +2,7 @@
 #   dist\QuickResize.exe                       single file
 #   dist\QuickResize-<version>-portable.zip    portable folder
 $ErrorActionPreference = "Stop"
-Set-Location $PSScriptRoot
+Set-Location (Split-Path $PSScriptRoot)  # the repository root
 
 function Invoke-Checked {
     # Exit codes decide failure. PyInstaller logs normal progress to stderr.
@@ -16,8 +16,8 @@ $python = ".venv\Scripts\python.exe"
 Invoke-Checked $python -m pip install --quiet --disable-pip-version-check -r requirements-dev.txt
 Invoke-Checked $python -m pytest tests -q
 
-Invoke-Checked $python -m PyInstaller --noconfirm --clean --workpath build\exe QuickResize.spec
-Invoke-Checked $python -m PyInstaller --noconfirm --clean --workpath build\folder QuickResize.spec '--' --folder
+Invoke-Checked $python -m PyInstaller --noconfirm --clean --workpath build\exe packaging\QuickResize.spec
+Invoke-Checked $python -m PyInstaller --noconfirm --clean --workpath build\folder packaging\QuickResize.spec '--' --folder
 
 $version = (Get-Content VERSION -Raw).Trim()
 $folder = "dist\QuickResize"

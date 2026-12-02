@@ -7,3 +7,5 @@ build/
 dist/
 *.spec
 !QuickResize.spec
+pinokio_agent/
+promo/

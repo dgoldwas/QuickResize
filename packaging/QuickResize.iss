@@ -1,4 +1,4 @@
-; Installs the portable folder build into Program Files. Built by build-installer.ps1.
+; Installs the portable folder build into Program Files. Built by packaging\build-installer.ps1.
 #ifndef AppVersion
   #error AppVersion must be supplied by build-installer.ps1
 #endif

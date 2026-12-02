@@ -1,14 +1,15 @@
 # Builds dist\QuickResize-<version>-Setup.exe, which installs into C:\Program Files\WarmButter\QuickResize.
-#   ./build-installer.ps1             build all release files (runs build.ps1 first)
-#   ./build-installer.ps1 -Install    also install the new Setup.exe on this PC
-#   ./build-installer.ps1 -Release    also publish GitHub release v<version>, which installed copies offer as an update
+#   ./packaging/build-installer.ps1             build all release files (runs build.ps1 first)
+#   ./packaging/build-installer.ps1 -Install    also install the new Setup.exe on this PC
+#   ./packaging/build-installer.ps1 -Release    also publish GitHub release v<version>, which installed copies offer as an update
 param(
   [string]$Compiler = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
   [switch]$Install,
   [switch]$Release
 )
 $ErrorActionPreference = 'Stop'
-Set-Location $PSScriptRoot
+$root = Split-Path $PSScriptRoot  # the repository root
+Set-Location $root
 if (!(Test-Path -LiteralPath $Compiler)) {
   $Compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
   if (!(Test-Path -LiteralPath $Compiler)) { throw 'Inno Setup 6 not found. Install it with: winget install JRSoftware.InnoSetup --scope user' }
@@ -20,11 +21,11 @@ if ($version -notmatch '^\d{4}\.\d{2}\.\d{2}\.\d+$') { throw "Unexpected version
 $appVersion = (Select-String -Path qr\__init__.py -Pattern 'APP_VERSION = "([^"]+)"').Matches[0].Groups[1].Value
 if ($appVersion -ne $version) { throw "VERSION says $version but qr\__init__.py says $appVersion." }
 
-& .\build.ps1
-$payload = Join-Path $PSScriptRoot 'dist\QuickResize'
-& $Compiler /Q "/DAppVersion=$version" "/DPayloadRoot=$payload" installer\QuickResize.iss
+& (Join-Path $PSScriptRoot 'build.ps1')
+$payload = Join-Path $root 'dist\QuickResize'
+& $Compiler /Q "/DAppVersion=$version" "/DPayloadRoot=$payload" packaging\QuickResize.iss
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
-$setup = Join-Path $PSScriptRoot "dist\QuickResize-$version-Setup.exe"
+$setup = Join-Path $root "dist\QuickResize-$version-Setup.exe"
 Write-Host "Built $setup (SHA-256 $((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash))."
 
 if ($Install) {

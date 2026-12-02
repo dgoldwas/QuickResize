@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""Build recipe for both release forms. Run it with build.ps1.
+"""Build recipe for both release forms. Run it with packaging/build.ps1.
 
 By default this builds the single-file dist\\QuickResize.exe. Adding `-- --folder` to
 the PyInstaller command builds the portable dist\\QuickResize folder instead.
@@ -9,9 +9,11 @@ import sys
 
 from PyInstaller.utils.hooks import collect_all
 
+ROOT = os.path.dirname(SPECPATH)  # this file lives in packaging, one level below the root
+
 datas = [
-    (os.path.join(SPECPATH, "assets", "QuickResize.ico"), "assets"),
-    (os.path.join(SPECPATH, "THIRD-PARTY-NOTICES.txt"), "."),
+    (os.path.join(ROOT, "assets", "QuickResize.ico"), "assets"),
+    (os.path.join(ROOT, "THIRD-PARTY-NOTICES.txt"), "."),
 ]
 binaries = []
 hiddenimports = []
@@ -69,8 +71,8 @@ def keep_binary(entry):
 
 
 a = Analysis(
-    ["quickresize.py"],
-    pathex=[SPECPATH],
+    [os.path.join(ROOT, "quickresize.py")],
+    pathex=[ROOT],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
@@ -88,7 +90,7 @@ options = dict(
     strip=False,
     upx=False,
     console=False,
-    icon=[os.path.join(SPECPATH, "assets", "QuickResize.ico")],
+    icon=[os.path.join(ROOT, "assets", "QuickResize.ico")],
 )
 if "--folder" in sys.argv:
     exe = EXE(pyz, a.scripts, [], exclude_binaries=True, **options)
