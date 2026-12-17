@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The installer puts the QuickResize shortcut in a WarmButter folder in the Start menu. Updating removes the shortcut earlier versions placed at the top level.
+
 ## 2026.11.25.2 — 2026-11-25
 
 ### Added

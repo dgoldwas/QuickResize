@@ -18,7 +18,7 @@ AppUpdatesURL=https://github.com/dgoldwas/QuickResize/releases
 DefaultDirName={autopf}\WarmButter\QuickResize
 UsePreviousAppDir=no
 DisableDirPage=yes
-DefaultGroupName=QuickResize
+DefaultGroupName=WarmButter
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
@@ -40,13 +40,15 @@ RestartApplications=no
 Type: filesandordirs; Name: "{app}\_internal"
 ; Remove the copy installed by earlier versions, which used Program Files\QuickResize.
 Type: filesandordirs; Name: "{autopf}\QuickResize"
+; Remove the Start menu shortcut earlier versions put at the top level; it now lives in the WarmButter folder.
+Type: files; Name: "{autoprograms}\QuickResize.lnk"
 
 [Files]
 ; The portable notes and any settings from testing the folder build stay out of the installed copy.
 Source: "{#PayloadRoot}\*"; DestDir: "{app}"; Excludes: "README.txt,settings.json"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\QuickResize"; Filename: "{app}\QuickResize.exe"
+Name: "{autoprograms}\WarmButter\QuickResize"; Filename: "{app}\QuickResize.exe"
 Name: "{autodesktop}\QuickResize"; Filename: "{app}\QuickResize.exe"; Tasks: desktopicon
 
 [Tasks]
