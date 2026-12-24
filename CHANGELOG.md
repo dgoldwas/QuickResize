@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2026.12.24.1 — 2026-12-24
+
+### Added
+
+- Drop files or folders onto QuickResize.exe, or a shortcut to it, to add them to the queue. If QuickResize is already open they go to that window. If it is resizing, they are added when the batch finishes.
 
 ### Changed
 

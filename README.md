@@ -1,4 +1,4 @@
-# QuickResize v2026.11.25.2
+# QuickResize v2026.12.24.1
 
 QuickResize is a lightweight Windows desktop batch converter for photos, camera RAW files, PDFs, and Photoshop documents. It resizes each input to fit inside a maximum width and height while preserving the original aspect ratio, then saves the result in a chosen output format.
 
@@ -26,6 +26,7 @@ Because the app is not code-signed, Windows may warn about an unrecognized app t
 ## Highlights
 
 - Drop files or folders anywhere on the window, including subfolders. The window stays responsive while large folders are scanned.
+- Drop files or folders onto `QuickResize.exe` or its desktop shortcut to add them to the queue. They go to the window already open, if there is one. Windows limits how many files it can pass this way, so for hundreds of files drop their folder instead.
 - Every queued file shows a thumbnail and its size change before you start, such as `6000 × 4000 → 1600 × 1067`.
 - Batches run in parallel across CPU cores, with progress, cancel, and the total space saved.
 - Reorder by dragging, including several selected rows at once. Removing and clearing can be undone.
@@ -97,7 +98,7 @@ py -m pytest tests
 
 ## Release versioning
 
-The project uses `YYYY.MM.DD.counter` versioning. The first three components identify the date and the final component is the daily release counter. The current release, `2026.11.25.2`, is the second release on November 25, 2026. See [CHANGELOG.md](CHANGELOG.md) for release history.
+The project uses `YYYY.MM.DD.counter` versioning. The first three components identify the date and the final component is the daily release counter. The current release, `2026.12.24.1`, is the first release on December 24, 2026. See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ## License
 

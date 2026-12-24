@@ -13,6 +13,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from qr import APP_NAME, APP_VERSION, theme
+from qr.handoff import Receiver, paths_from_arguments, send_to_running
 from qr.window import MainWindow, asset_path
 
 
@@ -27,6 +28,10 @@ def create_application(argv: list[str]) -> QApplication:
 
 
 def main() -> int:
+    # Files dropped on the EXE or a shortcut arrive as arguments.
+    paths = paths_from_arguments(sys.argv[1:])
+    if send_to_running(paths):
+        return 0
     if sys.platform == "win32":
         # Group the window under the app's own taskbar icon when run from source.
         try:
@@ -36,6 +41,9 @@ def main() -> int:
     app = create_application(sys.argv)
     window = MainWindow()
     window.show()
+    receiver = Receiver(window.receive_paths)
+    window.closed.connect(receiver.close)
+    window.open_paths(paths)
     return app.exec()
 
 

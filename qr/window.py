@@ -86,6 +86,8 @@ class _Bridge(QObject):
 
 
 class MainWindow(QMainWindow):
+    closed = Signal()
+
     def __init__(self, settings: Settings | None = None):
         super().__init__()
         self.settings = settings or load_settings()
@@ -105,6 +107,10 @@ class MainWindow(QMainWindow):
         self._finished_jobs = 0
         self._last_summary: BatchSummary | None = None
         self._rows_by_key: dict[str, list[int]] = {}
+        self._waiting_paths: list[Path] = []
+        self._waiting_timer = QTimer(self)
+        self._waiting_timer.setInterval(200)
+        self._waiting_timer.timeout.connect(self._add_waiting)
 
         self.bridge = _Bridge(self)
         self.bridge.scanned.connect(self._on_scanned)
@@ -702,14 +708,14 @@ class MainWindow(QMainWindow):
         patterns = " ".join(f"*{extension}" for extension in sorted(IMAGE_EXTENSIONS))
         paths, _ = QFileDialog.getOpenFileNames(self, "Choose files", "", f"Supported files ({patterns});;All files (*.*)")
         if paths:
-            self.add_paths([Path(path) for path in paths])
+            self.open_paths([Path(path) for path in paths])
 
     def choose_folder(self) -> None:
         if not self._can_accept_files():
             return
         selected = QFileDialog.getExistingDirectory(self, "Choose a folder of photos")
         if selected:
-            self.add_paths([Path(selected)])
+            self.open_paths([Path(selected)])
 
     def choose_destination(self) -> None:
         current = self.destination_input.text().strip()
@@ -717,6 +723,39 @@ class MainWindow(QMainWindow):
         selected = QFileDialog.getExistingDirectory(self, "Choose output folder", start)
         if selected:
             self.destination_input.setText(os.path.normpath(selected))
+
+    def receive_paths(self, paths: list[Path]) -> bool:
+        """Take files dropped on the app's icon or a shortcut while this window is open."""
+        if self._close_after_run:
+            return False  # Already hidden and about to quit.
+        # The process handing these over is waiting, so do the work after replying.
+        QTimer.singleShot(0, self, lambda: self._show_received(paths))
+        return True
+
+    def _show_received(self, paths: list[Path]) -> None:
+        if self.isMinimized():
+            self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        front = QApplication.activeModalWidget() or self
+        front.raise_()
+        front.activateWindow()
+        self.open_paths(paths)
+
+    def open_paths(self, paths: list[Path]) -> None:
+        """Add files now, or as soon as the current batch, scan, or dialog is finished."""
+        if not paths:
+            return
+        self._waiting_paths += paths
+        self._add_waiting()
+        if self._waiting_paths:
+            self._waiting_timer.start()
+            if self.is_running:
+                self._say("The new files will be added when this batch finishes.")
+
+    def _add_waiting(self) -> None:
+        if self._can_accept_files() and QApplication.activeModalWidget() is None:
+            self._waiting_timer.stop()
+            paths, self._waiting_paths = self._waiting_paths, []
+            self.add_paths(paths)
 
     def add_paths(self, paths: list[Path]) -> None:
         if not paths or not self._can_accept_files():
@@ -1161,6 +1200,8 @@ class MainWindow(QMainWindow):
                 self.cancel()
                 self.hide()  # The window goes now; the process exits when the workers finish.
             return
+        self.closed.emit()
+        self._waiting_timer.stop()
         self.save_now()
         self.is_scanning = False
         self.updater.shutdown()

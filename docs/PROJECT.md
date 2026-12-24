@@ -7,6 +7,7 @@ QuickResize provides a focused Windows workflow for reducing or converting many 
 ## Architecture
 
 - `quickresize.py` is the entry point. It creates the application and shows the window.
+- `qr/handoff.py` handles files dropped on the EXE or a shortcut, which Windows passes as arguments. It sends them with `WM_COPYDATA` to a window already open from the same EXE; otherwise the new process opens them itself. Starting the app without files still opens another window.
 - `qr/core.py` is the image pipeline: finding inputs, naming outputs, decoding, resizing, and saving. It has no UI dependency.
 - `qr/settings.py` reads and writes the settings: `settings.json` beside a portable EXE, or `%APPDATA%\QuickResize\settings.json` for an installed copy or from source. A copy counts as installed when Inno Setup's `unins000.exe` sits beside the EXE.
 - `qr/updates.py` asks GitHub for the latest release, downloads and verifies its `-Setup.exe`, and starts a hidden PowerShell helper that waits for the app to exit, runs setup through UAC, and reopens the app. `qr/update_ui.py` drives Check for updates in the Help menu. They use Python's `ssl` and `urllib`, so `ssl` must stay in the build.
@@ -24,7 +25,7 @@ QuickResize provides a focused Windows workflow for reducing or converting many 
 
 ## Processing flow
 
-1. Files or folders enter the queue by dropping them anywhere, or with Add files or Add folder. A background thread scans folders recursively.
+1. Files or folders enter the queue by dropping them anywhere on the window, on the EXE or a shortcut to it, or with Add files or Add folder. A background thread scans folders recursively.
 2. PDFs open the page picker immediately. Pages start unselected, and thumbnails load as they scroll into view. Each chosen page becomes its own queue row. Choosing pages again, or adding the same PDF again, keeps the rows still chosen, drops the rest, and places new pages beside their neighbors.
 3. Queue order is controlled by dragging rows, or with the move buttons or Alt+Up and Alt+Down.
 4. All output names are assigned in queue order before any decoding starts, so results are deterministic while files finish out of order. An output never takes the name of another output or any source in the batch, even when replacing existing files is allowed.
