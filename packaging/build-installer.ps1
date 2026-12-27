@@ -55,3 +55,6 @@ QuickResize $version. See [CHANGELOG.md](https://github.com/dgoldwas/QuickResize
   if ($LASTEXITCODE -ne 0) { throw "Creating GitHub release $tag failed." }
   Write-Host "Released $tag."
 }
+
+# Keep only the newest installer on disk.
+& (Join-Path $PSScriptRoot 'prune-installers.ps1') -JustBuilt $setup
