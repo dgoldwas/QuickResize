@@ -36,6 +36,7 @@ from .core import (
     Thumbnail,
     close_pdf_cache,
     collect_inputs,
+    describe_pdf_error,
     format_bytes,
     path_key,
     pdf_page_count,
@@ -830,7 +831,7 @@ class MainWindow(QMainWindow):
         try:
             page_count = pdf_page_count(path)
         except Exception as exc:
-            self.notify(f"Could not open {path.name}: {exc}", warning=True)
+            self.notify(describe_pdf_error(path, exc), warning=True)
             return None, None
         if page_count < 1:
             self.notify(f"{path.name} does not contain any pages.", warning=True)

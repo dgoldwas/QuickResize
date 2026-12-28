@@ -199,6 +199,24 @@ def pdf(tmp_path):
     core.close_pdf_cache()
 
 
+def test_pdf_errors_are_in_plain_words(tmp_path):
+    pymupdf = pytest.importorskip("pymupdf")
+    locked = tmp_path / "locked.pdf"
+    document = pymupdf.open()
+    document.new_page()
+    document.save(locked, encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="u", owner_pw="o")
+    document.close()
+    (tmp_path / "bad.pdf").write_bytes(b"nope")
+    (tmp_path / "empty.pdf").write_bytes(b"")
+    damaged = "The file may be damaged or not a PDF."
+    for name, reason in {"locked": "This PDF is password protected.", "bad": damaged, "empty": damaged, "gone": "The file no longer exists."}.items():
+        path = tmp_path / f"{name}.pdf"
+        with pytest.raises(Exception) as caught:
+            core.pdf_page_count(path)
+        assert core.describe_pdf_error(path, caught.value) == f"Could not open {name}.pdf. {reason}"
+    core.close_pdf_cache()
+
+
 def test_pdf_pages_render_exactly_to_the_box(pdf, tmp_path):
     opts = ResizeOptions(1600, 1600, fmt="PNG", destination=tmp_path / "out")
     jobs = plan_jobs([(0, pdf, [0, 2])], opts)

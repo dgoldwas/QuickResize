@@ -716,7 +716,7 @@ def test_unreadable_pdf_is_reported(window, tmp_path):
     bad.write_bytes(b"this is not a pdf")
     add(window, [bad])
     toast, = window.toasts.toasts
-    assert "Could not open bad.pdf" in toast.text and toast.warning and window.file_list.count() == 0
+    assert toast.text == "Could not open bad.pdf. The file may be damaged or not a PDF." and toast.warning and window.file_list.count() == 0
     assert not toast.timer.isActive()  # A warning waits to be dismissed.
     toast.close_button.click()
     assert window.toasts.toasts == []

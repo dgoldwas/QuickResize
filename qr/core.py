@@ -404,6 +404,19 @@ def pdf_page_count(source: Path) -> int:
         return int(document.page_count)
 
 
+def describe_pdf_error(source: Path, exc: Exception) -> str:
+    """Say why a PDF could not be opened, leaving out the PDF library's own wording."""
+    if isinstance(exc, ValueError):  # From pdf_page_count, for a password.
+        reason = str(exc)
+    elif _decoder("pdf") is None:
+        reason = "PDF support is missing from this copy of the app"
+    elif not source.exists():
+        reason = "The file no longer exists"
+    else:
+        reason = "The file may be damaged or not a PDF"
+    return f"Could not open {source.name}. {reason}."
+
+
 def _render_pdf_page(source: Path, page: int | None, box: tuple[int, int]) -> Image.Image:
     fitz = _decoder("pdf")
     with _pdf_lock:
