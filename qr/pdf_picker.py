@@ -156,13 +156,13 @@ class PdfPagePicker(QDialog):
         self.setMinimumSize(560, 460)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 18, 20, 16)
+        layout.setContentsMargins(22, 18, 22, 20)
         layout.setSpacing(0)
 
         heading = "Choose pages"
         if position and position[1] > 1:
             heading += f"  ·  PDF {position[0]} of {position[1]}"
-        layout.addWidget(label(heading, "headline"))
+        layout.addWidget(label(heading, "title"))
         layout.addSpacing(2)
         layout.addWidget(label(f"{path.name}  ·  {page_count} page{'s' if page_count != 1 else ''}. Click pages to select them, or Shift+click for a run.", "body"))
         layout.addSpacing(14)
@@ -202,14 +202,16 @@ class PdfPagePicker(QDialog):
         layout.addSpacing(12)
 
         footer = QHBoxLayout()
+        footer.setSpacing(8)
         self.count_label = label("", "message")
         footer.addWidget(self.count_label)
         footer.addStretch(1)
         self.cancel_button = button("Cancel")
-        self.cancel_button.setMinimumHeight(38)
+        self.cancel_button.setMinimumWidth(84)
         self.cancel_button.clicked.connect(self.reject)
         footer.addWidget(self.cancel_button)
         self.accept_button = button("", "primary")
+        self.accept_button.setMinimumWidth(84)
         self.accept_button.clicked.connect(self.accept)
         footer.addWidget(self.accept_button)
         layout.addLayout(footer)

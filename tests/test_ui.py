@@ -9,12 +9,12 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
-from PySide6.QtCore import QCoreApplication, QEvent, QMimeData, QPoint, QPointF, Qt, QUrl
+from PySide6.QtCore import QCoreApplication, QEvent, QMargins, QMimeData, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QDragEnterEvent, QDropEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QPushButton
 
-from qr import core, settings as settings_module, theme
+from qr import core, glass, settings as settings_module, theme, updates
 from qr.pdf_picker import PdfPagePicker
 from qr.preferences import PreferencesDialog
 from qr.settings import Settings, load_settings
@@ -43,6 +43,8 @@ def window(app, tmp_path, settings_file):
     yield win
     wait(lambda: not win.is_running)
     win.close()
+    win.deleteLater()  # Closed windows would still be restyled by every later theme change.
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 def wait(condition, timeout=20.0):
@@ -554,10 +556,10 @@ def test_close_during_run_asks_then_waits_for_workers(window, tmp_path, monkeypa
     monkeypatch.setattr(core, "process_job", lambda job, options: (gate.wait(10), original(job, options))[1])
     add(window, images(tmp_path / "s", 2))
     window.resize_button.click()
-    monkeypatch.setattr(QMessageBox, "question", lambda *_a, **_k: QMessageBox.StandardButton.No)
+    monkeypatch.setattr("qr.window.ask", lambda *_a, **_k: "No")
     window.close()
     assert window.isVisible() and window.is_running and not window._cancel.is_set()
-    monkeypatch.setattr(QMessageBox, "question", lambda *_a, **_k: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr("qr.window.ask", lambda *_a, **_k: "Yes")
     quit_calls = []
     monkeypatch.setattr(QApplication, "quit", lambda: quit_calls.append(True))
     window.close()
@@ -708,14 +710,16 @@ def test_cancelled_pdf_is_skipped_with_a_note(window, pdf, monkeypatch):
     assert window.findChildren(PdfPagePicker) == []
 
 
-def test_unreadable_pdf_is_reported(window, tmp_path, monkeypatch):
+def test_unreadable_pdf_is_reported(window, tmp_path):
     pytest.importorskip("pymupdf")
     bad = tmp_path / "bad.pdf"
     bad.write_bytes(b"this is not a pdf")
-    warnings = []
-    monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args))
     add(window, [bad])
-    assert warnings and window.file_list.count() == 0
+    toast, = window.toasts.toasts
+    assert "Could not open bad.pdf" in toast.text and toast.warning and window.file_list.count() == 0
+    assert not toast.timer.isActive()  # A warning waits to be dismissed.
+    toast.close_button.click()
+    assert window.toasts.toasts == []
 
 
 # --- Persistence ------------------------------------------------------------------------
@@ -733,29 +737,213 @@ def test_appearance_is_backward_compatible_and_validates_saved_choices(tmp_path)
     assert load_settings(path).theme_mode == "Light"
 
 
-def test_ctrl_comma_applies_and_saves_appearance_while_dialog_is_open(window, settings_file, monkeypatch):
+def use_preferences(monkeypatch, act):
+    """Run `act` with the open dialog in place of waiting for a person."""
+
+    def run(dialog):
+        dialog.show()
+        act(dialog)
+        return dialog.result()
+
+    monkeypatch.setattr(PreferencesDialog, "exec", run)
+
+
+def export_file(tmp_path, **changes) -> Path:
+    path = tmp_path / "backup.json"
+    path.write_text(json.dumps({"kind": "QuickResize settings", "settings": changes}))
+    return path
+
+
+def everything(win):
+    return win._collect_settings()
+
+
+def test_ctrl_comma_previews_and_ok_saves_appearance(window, settings_file, monkeypatch):
     seen = []
 
-    def use_settings(dialog):
-        dialog.show()
+    def act(dialog):
+        assert dialog.windowTitle() == "Preferences" and [tab.text() for tab in dialog.tabs.tabs] == ["Appearance", "Back up"]
         assert dialog.mode.value() == "Dark" and dialog.accent() == "Butter"
         old_icon = window.empty_add_files.icon().cacheKey()
         QTest.mouseClick(dialog.mode.segment("Light"), Qt.MouseButton.LeftButton)
         QTest.mouseClick(dialog.accents["Graphite"], Qt.MouseButton.LeftButton)
-        saved = load_settings(settings_file)
-        seen.append((saved.theme_mode, saved.accent))
         assert theme.colors.BG == theme.LIGHT.BG
         assert theme.colors.ACCENT == theme.ACCENTS["Graphite"].light
         assert theme.colors.ON_ACCENT == "#FFFFFF"
         assert window.empty_add_files.icon().cacheKey() != old_icon
-        dialog.accept()
-        return dialog.result()
+        window.save_now()  # Something else saving meanwhile must not keep the preview.
+        saved = load_settings(settings_file)
+        seen.append((saved.theme_mode, saved.accent))
+        QTest.keyClick(dialog, Qt.Key.Key_Return)
+        assert not dialog.isVisible()
 
-    monkeypatch.setattr(PreferencesDialog, "exec", use_settings)
+    use_preferences(monkeypatch, act)
+    assert window.menu.preferences.text() == "&Preferences\u2026"
     window.activateWindow()
     wait(window.isActiveWindow)
     QTest.keyClick(window, Qt.Key.Key_Comma, Qt.KeyboardModifier.ControlModifier)
-    assert seen == [("Light", "Graphite")]
+    assert seen == [("Dark", "Butter")]
+    saved = load_settings(settings_file)
+    assert (saved.theme_mode, saved.accent) == ("Light", "Graphite")
+    assert theme.colors.BG == theme.LIGHT.BG and window.preferences is None
+
+
+@pytest.mark.parametrize("cancel", ["button", "escape"])
+def test_preferences_cancel_restores_every_setting(window, settings_file, tmp_path, monkeypatch, cancel):
+    folder = tmp_path / "elsewhere"
+    folder.mkdir()
+    backup = export_file(
+        tmp_path, width="640", height="480", format="PNG", quality=33, collision="overwrite", save_beside=True,
+        theme="Light", accent="Rose", destination=str(folder), presets=[{"name": "New", "width": 7, "height": 9}],
+    )
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(backup), ""))
+    window.save_now()
+    before, saved = everything(window), load_settings(settings_file)
+
+    def act(dialog):
+        dialog.import_button.click()
+        assert dialog.has_changes() and theme.colors.BG == theme.LIGHT.BG
+        assert theme.colors.ACCENT == theme.ACCENTS["Rose"].light
+        assert everything(window) == before  # Only the look previews.
+        if cancel == "button":
+            dialog.cancel_button.click()
+        else:
+            QTest.keyClick(dialog, Qt.Key.Key_Escape)
+        assert not dialog.isVisible()
+
+    use_preferences(monkeypatch, act)
+    window.show_preferences()
+    assert everything(window) == before and load_settings(settings_file) == saved
+    assert theme.colors.BG == theme.DARK.BG and theme.colors.ACCENT == theme.ACCENTS["Butter"].dark
+
+
+def test_preferences_ok_saves_every_setting(window, settings_file, tmp_path, monkeypatch):
+    folder = tmp_path / "elsewhere"
+    folder.mkdir()
+    backup = export_file(
+        tmp_path, width="640", height="480", format="PNG", quality=33, collision="overwrite", save_beside=True,
+        theme="Light", accent="Rose", destination=str(folder), presets=[{"name": "New", "width": 7, "height": 9}],
+    )
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(backup), ""))
+    use_preferences(monkeypatch, lambda dialog: (dialog.import_button.click(), dialog.ok_button.click()))
+    window.show_preferences()
+    for current in (window._collect_settings(), load_settings(settings_file)):
+        assert (current.width, current.height, current.fmt, current.quality) == ("640", "480", "PNG", 33)
+        assert current.replace and current.save_beside and current.destination == str(folder)
+        assert (current.theme_mode, current.accent, current.presets[-1].name) == ("Light", "Rose", "New")
+
+
+def test_enter_presses_a_focused_cancel_button(window, settings_file, monkeypatch):
+    def act(dialog):
+        dialog.accents["Sky"].click()
+        dialog.activateWindow()
+        dialog.cancel_button.setFocus()
+        QTest.keyClick(dialog.cancel_button, Qt.Key.Key_Return)
+        assert not dialog.isVisible()
+
+    use_preferences(monkeypatch, act)
+    window.show_preferences()
+    assert window.settings.accent == "Butter" and theme.colors.ACCENT == theme.ACCENTS["Butter"].dark
+
+
+def test_preferences_tabs_change_with_arrow_keys(window):
+    dialog = PreferencesDialog(window._collect_settings(), window)
+    dialog.show()
+    QTest.keyClick(dialog.tabs.tabs[0], Qt.Key.Key_Down)
+    assert dialog.tabs.tabs[1].isChecked() and dialog.tabs.pages.currentIndex() == 1
+    QTest.keyClick(dialog.tabs.tabs[1], Qt.Key.Key_Down)
+    assert dialog.tabs.pages.currentIndex() == 0
+    dialog.reject()
+    dialog.deleteLater()
+
+
+@pytest.mark.parametrize(("answer", "closes", "accent"), [("Cancel", False, "Butter"), (None, False, "Butter"), ("Don't save", True, "Butter"), ("Save", True, "Sky")])
+def test_an_update_asks_about_unsaved_preferences(window, settings_file, tmp_path, monkeypatch, answer, closes, accent):
+    asked, launched = [], []
+    monkeypatch.setattr("qr.window.ask", lambda _parent, title, *_a, **_k: asked.append(title) or answer)
+    monkeypatch.setattr(updates, "launch_installer_after_exit", lambda *args: launched.append(args))
+    window.updater.available = updates.AvailableUpdate("2099.01.01.1", "", "", "", "", 0, None)
+
+    def act(dialog):
+        dialog.accents["Sky"].click()
+        window.updater._on_downloaded(tmp_path / "Setup.exe")
+        assert asked == ["Save your Preferences changes?"]
+        assert window.isVisible() is not closes and dialog.isVisible() is not closes and bool(launched) is closes
+        if not closes:
+            assert dialog.has_changes() and window.menu.update_action.text() == "Install update"
+            assert window.menu.update_action.isEnabled() and "update is ready" in window.toasts.toasts[-1].text
+            dialog.reject()
+
+    use_preferences(monkeypatch, act)
+    window.show_preferences()
+    assert window.settings.accent == accent
+    if closes:
+        assert load_settings(settings_file).accent == accent
+    window.updater.pending_setup = None
+
+
+def test_closing_with_unchanged_preferences_does_not_ask(window, monkeypatch):
+    monkeypatch.setattr("qr.window.ask", lambda *_a, **_k: pytest.fail("asked"))
+    use_preferences(monkeypatch, lambda dialog: window.close())
+    window.show_preferences()
+    assert not window.isVisible()
+
+
+# --- Dialogs, toasts, and focus ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(("key", "result"), [(Qt.Key.Key_Return, "OK"), (Qt.Key.Key_Escape, None)])
+def test_dialog_buttons_and_keys(window, monkeypatch, key, result):
+    seen = []
+
+    def run(dialog):
+        dialog.show()
+        row = sorted(dialog.findChildren(QPushButton), key=lambda item: item.x())
+        seen.extend((item.text(), item.property("kind"), item.height()) for item in row)
+        QTest.keyClick(dialog, key)
+
+    monkeypatch.setattr(glass.GlassDialog, "exec", run)
+    assert glass.ask(window, "Title", "Words", ("Cancel", "OK")) == result
+    assert seen == [("Cancel", None, 32), ("OK", "primary", 32)]
+
+
+def test_toasts_stack_time_out_and_do_not_repeat(window):
+    assert glass.notice_ms("Short") == 8000 and glass.notice_ms("x" * 90) == 12000 and glass.notice_ms("x" * 900) == 30000
+    window.notify("First")
+    window.notify("Second")
+    window.notify("First")
+    first, second = window.toasts.toasts
+    area = first.parentWidget()
+    assert first.width() == 380 and area.width() - second.geometry().right() - 1 == 16
+    assert area.height() - second.geometry().bottom() - 1 == 44 and second.y() - first.geometry().bottom() - 1 == 8
+    first.timer.timeout.emit()
+    assert window.toasts.toasts == [second]
+
+
+def test_focus_ring_is_for_the_keyboard(window):
+    def ring():
+        return [child for child in window.children() if isinstance(child, glass._RingOverlay) and child.isVisible()]
+
+    window.activateWindow()
+    wait(window.isActiveWindow)
+    window.top_add_files.setFocus()
+    window.empty_add_files.setFocus()
+    assert ring() == []
+    QTest.keyClick(window.empty_add_files, Qt.Key.Key_Tab)
+    QTest.keyClick(window.empty_add_folder, Qt.Key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier)
+    overlay, = ring()
+    target = window.empty_add_files
+    assert overlay.geometry().size() == target.size().grownBy(QMargins(2, 2, 2, 2))
+    assert overlay.geometry().center() == target.mapTo(window, target.rect().center())
+    window.width_input.setFocus(Qt.FocusReason.TabFocusReason)
+    assert ring() == []  # A field shows focus on its own border.
+
+
+def test_standard_control_sizes(window):
+    pump()
+    for control in (window.empty_add_files, window.empty_add_folder, window.resize_button, window.destination_button, window.width_input, window.size_picker, window.format_choice, window.exists_choice):
+        assert control.height() == 32, control
+    assert window.destination_button.width() == 32
 
 
 def test_file_and_edit_menu_actions_share_queue_commands(window, tmp_path, monkeypatch):
@@ -780,7 +968,7 @@ def test_system_theme_follows_qt_color_scheme_notifications(window, monkeypatch)
     hints = QApplication.styleHints()
     scheme = Qt.ColorScheme.Light
     monkeypatch.setattr(type(hints), "colorScheme", lambda _self: scheme)
-    window._change_appearance("System", "Violet")
+    window._show_appearance("System", "Violet")
     assert theme.colors.BG == theme.LIGHT.BG
     assert theme.colors.ACCENT == theme.ACCENTS["Violet"].light
     scheme = Qt.ColorScheme.Dark
@@ -830,13 +1018,20 @@ def test_minimum_window_fits_all_primary_controls(window):
     assert window.resize_button.visibleRegion().boundingRect().height() >= 30
 
 
+@pytest.fixture
+def preferences(window):
+    dialog = PreferencesDialog(window._collect_settings(), window)
+    yield dialog
+    dialog.deleteLater()
+
+
 def test_settings_export_and_import_merge_without_duplicates(window, tmp_path, monkeypatch, settings_file):
     exported = tmp_path / "backup.json"
     window.format_choice.segment("PNG").click()
     window.size_picker.set_presets([*window.size_picker.presets, settings_module.SizePreset("Blog", 1200, 800)])
-    dialog = PreferencesDialog("Dark", "Butter", window)
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(exported), ""))
-    window.export_preferences(dialog)
+    use_preferences(monkeypatch, lambda dialog: (dialog.export_button.click(), dialog.reject()))
+    window.show_preferences()
     data = json.loads(exported.read_text())
     assert data["kind"] == "QuickResize settings" and "geometry" not in data["settings"]
     assert data["settings"]["format"] == "PNG" and len(data["settings"]["presets"]) == 5
@@ -849,50 +1044,44 @@ def test_settings_export_and_import_merge_without_duplicates(window, tmp_path, m
     window.format_choice.segment("JPG").click()
     window.size_picker.set_presets([settings_module.SizePreset("Mine", 640, 480), settings_module.SizePreset("", 1200, 800)])
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(exported), ""))
-    window.import_preferences(dialog)
+
+    def act(dialog):
+        dialog.import_file()
+        assert "adds 5 saved sizes, 2 were already saved" in dialog.import_note.text() and dialog.accent() == "Sky"
+        assert "Your save folder stays the same" in dialog.import_note.text()  # The exported folder does not exist yet.
+        dialog.import_file()  # Importing again adds nothing.
+        assert len(dialog.settings.presets) == 7
+        dialog.accept()
+
+    use_preferences(monkeypatch, act)
+    window.show_preferences()
     labels = [preset.label() for preset in window.size_picker.presets]
     assert labels == ["Mine", "1200 \N{MULTIPLICATION SIGN} 800", "Large", "Screen", "Medium", "Small", "Banner"]
-    assert window.format_choice.value() == "PNG" and window.settings.accent == "Sky" and dialog.accent() == "Sky"
-    assert "added 5 saved sizes, 2 were already saved" in dialog.transfer_note.text()
-    assert window.destination_input.text() == str(tmp_path / "out")  # The exported folder does not exist yet.
-    assert "Kept your save folder" in dialog.transfer_note.text()
-    window.import_preferences(dialog)  # Importing again adds nothing.
-    assert len(window.size_picker.presets) == 7
+    assert window.format_choice.value() == "PNG" and window.settings.accent == "Sky"
+    assert window.destination_input.text() == str(tmp_path / "out")
     assert len(load_settings(settings_file).presets) == 7
-    window._change_appearance("Dark", "Butter")
-    dialog.deleteLater()
 
 
-def test_import_rejects_other_files(window, tmp_path, monkeypatch):
+def test_import_rejects_other_files(preferences, tmp_path, monkeypatch):
     other = tmp_path / "other.json"
-    other.write_text(json.dumps({"hello": 1}))
-    dialog = PreferencesDialog("Dark", "Butter", window)
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(other), ""))
-    before = list(window.size_picker.presets)
-    window.import_preferences(dialog)
-    assert "not QuickResize settings" in dialog.transfer_note.text() and window.size_picker.presets == before
-    other.write_text("not json")
-    window.import_preferences(dialog)
-    assert "not QuickResize settings" in dialog.transfer_note.text()
-    dialog.deleteLater()
+    for content in (json.dumps({"hello": 1}), "not json"):
+        other.write_text(content)
+        preferences.import_file()
+        assert "does not hold QuickResize preferences" in preferences.import_note.text()
+        assert not preferences.has_changes() and not preferences.imported
 
 
-def test_import_uses_the_save_folder_only_when_it_exists(window, tmp_path, monkeypatch):
-    current = window.destination_input.text()
+def test_import_uses_the_save_folder_only_when_it_exists(preferences, tmp_path, monkeypatch):
+    current = preferences.settings.destination
     there = tmp_path / "Exports"
     there.mkdir()
-    backup = tmp_path / "backup.json"
-    dialog = PreferencesDialog("Dark", "Butter", window)
+    backup = export_file(tmp_path, destination=str(tmp_path / "Missing"), quality=70)
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(backup), ""))
+    preferences.import_file()
+    assert preferences.settings.destination == current and preferences.settings.quality == 70
+    assert "stays the same" in preferences.import_note.text()
 
-    backup.write_text(json.dumps({"kind": "QuickResize settings", "settings": {"destination": str(tmp_path / "Missing"), "quality": 70}}))
-    window.import_preferences(dialog)
-    assert window.destination_input.text() == current and window.quality_slider.value() == 70
-    assert "Kept your save folder" in dialog.transfer_note.text()
-
-    backup.write_text(json.dumps({"kind": "QuickResize settings", "settings": {"destination": str(there)}}))
-    window.import_preferences(dialog)
-    assert window.destination_input.text() == str(there) and "Kept" not in dialog.transfer_note.text()
-    window.save_now()
-    assert load_settings().destination == str(there)
-    dialog.deleteLater()
+    export_file(tmp_path, destination=str(there))
+    preferences.import_file()
+    assert preferences.settings.destination == str(there) and "stays the same" not in preferences.import_note.text()

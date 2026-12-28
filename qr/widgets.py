@@ -58,6 +58,15 @@ class _IconButton(QPushButton):
         if event.type() == QEvent.Type.PaletteChange:
             self._update_icon()
 
+    def enterEvent(self, event: object) -> None:
+        super().enterEvent(event)
+        if self._color_role == "MUTED" and not self.text():  # A bare icon brightens under the pointer.
+            self.setIcon(theme.icon(self._name, theme.colors.TEXT))
+
+    def leaveEvent(self, event: object) -> None:
+        super().leaveEvent(event)
+        self._update_icon()
+
 
 def button(text: str = "", kind: str | None = None, icon_name: str | None = None, color_role: str = "TEXT", tooltip: str = "") -> QPushButton:
     # Qt leaves no gap between a button's icon and its text.
@@ -117,6 +126,7 @@ class Segmented(QWidget):
         self.setObjectName("Segmented")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         layout = QHBoxLayout(self)
+        self.setFixedHeight(32)
         layout.setContentsMargins(3, 3, 3, 3)
         layout.setSpacing(2)
         self._group = QButtonGroup(self)
@@ -191,7 +201,7 @@ class EmptyState(QWidget):
         pen = QPen(QColor(theme.colors.ACCENT_TEXT if hovered else theme.colors.BORDER_STRONG), 1.4, Qt.PenStyle.DashLine)
         pen.setDashPattern([5, 4])
         painter.setPen(pen)
-        painter.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 16, 16)
+        painter.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 12, 12)
 
     def enterEvent(self, _event: object) -> None:
         self.update()
@@ -221,7 +231,7 @@ class DropOverlay(QWidget):
         pen.setDashPattern([6, 4])
         painter.setPen(pen)
         painter.setBrush(theme.with_alpha(theme.colors.ACCENT, 34))
-        painter.drawRoundedRect(area, 18, 18)
+        painter.drawRoundedRect(area, 12, 12)
         centre = self.rect().center()
         theme.icon("upload", theme.colors.ACCENT_TEXT, size=52).paint(painter, QRect(centre - QPoint(26, 62), QSize(52, 52)))
         painter.setPen(QColor(theme.colors.TEXT))

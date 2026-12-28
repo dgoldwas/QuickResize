@@ -170,6 +170,7 @@ class PresetItem(QPushButton):
         self.preset = preset
         self.active = active
         self.setProperty("kind", "presetItem")
+        self.setProperty("active", active)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAutoDefault(False)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -290,10 +291,10 @@ class PresetEditor(QFrame):
         row.addWidget(label("\N{MULTIPLICATION SIGN}", "sep"))
         row.addWidget(self.height_input, 1)
         cancel = button("", "rowTool", icon_name="close", color_role="MUTED", tooltip="Cancel (Esc)")
-        cancel.setFixedSize(28, 28)
+        cancel.setFixedSize(32, 32)
         cancel.clicked.connect(self.cancelled)
         self.save_button = button("", "rowSave", icon_name="check", color_role="ON_ACCENT", tooltip="Save (Enter)")
-        self.save_button.setFixedSize(28, 28)
+        self.save_button.setFixedSize(32, 32)
         self.save_button.clicked.connect(self.submit)
         row.addWidget(cancel)
         row.addWidget(self.save_button)
@@ -418,6 +419,7 @@ class PresetPopup(QWidget):
         while self.footer.count():
             item = self.footer.takeAt(0)
             if item.widget():
+                item.widget().hide()
                 item.widget().deleteLater()
         divider = QFrame()
         divider.setObjectName("PresetDivider")
@@ -440,7 +442,7 @@ class PresetPopup(QWidget):
             self.footer.addWidget(self.add_button)
 
         visible = min(max(len(self.picker.presets), 1), VISIBLE_ROWS)
-        extra = 76 if self.editor is not None and self.editing != -1 else 0
+        extra = 56 if self.editor is not None and self.editing != -1 else 0
         self.scroll.setFixedHeight(visible * (ROW_HEIGHT + 1) + extra)
         if self.editor is not None:
             self.editor.focus()

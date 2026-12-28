@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QDesktopServices
-from PySide6.QtWidgets import QMessageBox
 
 from . import APP_NAME, APP_VERSION, updates
+from .glass import ask
 
 if TYPE_CHECKING:
     from .window import MainWindow
@@ -75,9 +75,9 @@ class UpdateController(QObject):
             return
         if result.lower().startswith("failed"):
             detail = result.split(":", 1)[1].strip() if ":" in result else result
-            self.window._say(f"The last update didn't install ({detail}). Try Help → Check for updates.")
+            self.window.notify(f"The last update didn't install ({detail}). Try Help → Check for updates.", warning=True)
         elif result.lower().startswith("installed"):
-            self.window._say(f"Updated to {APP_NAME} {APP_VERSION}.")
+            self.window.notify(f"Updated to {APP_NAME} {APP_VERSION}.")
 
     def shutdown(self) -> None:
         self._cancel.set()
@@ -127,7 +127,7 @@ class UpdateController(QObject):
         self.show_state()
         if manual:
             if found is None:
-                self.window._say(f"{APP_NAME} is up to date (version {APP_VERSION}).")
+                self.window.notify(f"{APP_NAME} is up to date (version {APP_VERSION}).")
             else:
                 self.install()
 
@@ -136,7 +136,7 @@ class UpdateController(QObject):
         self.busy = False
         self.show_state()
         if manual:
-            self.window._say(f"Couldn't check for updates. {message}")
+            self.window.notify(f"Couldn't check for updates. {message}", warning=True)
 
     # ---------------------------------------------------------------- installing
 
@@ -146,29 +146,30 @@ class UpdateController(QObject):
             return
         window = self.window
         if not updates.is_installed():
-            answer = QMessageBox.question(
+            answer = ask(
                 window,
                 f"Update {APP_NAME}",
                 f"{APP_NAME} {update.version} is available. You have {APP_VERSION}.\n\n"
                 "This copy is portable, so it can't update itself. Open the download page?",
+                ("No", "Yes"),
             )
-            if answer == QMessageBox.StandardButton.Yes:
+            if answer == "Yes":
                 QDesktopServices.openUrl(QUrl(update.release_url))
             return
         if window.is_running:
-            window._say("Finish or cancel the batch before updating.")
+            window.notify("Finish or cancel the batch before updating.")
             return
         size = f" ({update.size / 1048576:.0f} MB)" if update.size else ""
         kept = " The list of files is not kept." if window.entries else ""
-        answer = QMessageBox.question(
+        answer = ask(
             window,
             f"Update {APP_NAME}",
             f"{APP_NAME} {update.version} is available. You have {APP_VERSION}.\n\n"
             f"Download it{size} and install it now? {APP_NAME} will close, Windows will ask for permission "
             f"to install, and {APP_NAME} will open again when the update is done.{kept}",
-            QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
+            ("Cancel", "OK"),
         )
-        if answer != QMessageBox.StandardButton.Ok:
+        if answer != "OK":
             return
         self.busy = True
         self._show_busy("Downloading…")
@@ -190,26 +191,31 @@ class UpdateController(QObject):
     def _on_download_failed(self, message: str) -> None:
         self.busy = False
         self.show_state()
-        self.window._say(f"The update couldn't be downloaded. {message}")
+        self.window.notify(f"The update couldn't be downloaded. {message}", warning=True)
 
     def _on_downloaded(self, path: Path) -> None:
         self.busy = False
         self.pending_setup = path
         if self.window.is_running:
             # A batch started during the download. Install when the user is ready.
-            self.action.setText("Install update")
-            self.action.setEnabled(True)
-            self.window._say("The update is ready. Choose Help → Install update when the batch is done.")
+            self._offer_install("the batch is done")
             return
         self._install_now()
 
+    def _offer_install(self, when: str) -> None:
+        self.action.setText("Install update")
+        self.action.setEnabled(True)
+        self.window.notify(f"The update is ready. Choose Help → Install update when {when}.")
+
     def _install_now(self) -> None:
         if self.window.is_running:
-            self.window._say("Finish or cancel the batch before updating.")
+            self.window.notify("Finish or cancel the batch before updating.")
             return
         self._show_busy("Installing…")
-        # The window's closeEvent hands the installer to the helper.
-        self.window.close()
+        # The window's closeEvent hands the installer to the helper. It asks about unsaved
+        # Preferences changes first, and stays open if the answer is Cancel.
+        if not self.window.close():
+            self._offer_install("you're finished with Preferences")
 
     def launch_pending(self) -> None:
         """Called as the window closes: start the helper that installs a downloaded update."""
@@ -218,6 +224,4 @@ class UpdateController(QObject):
         try:
             updates.launch_installer_after_exit(self.pending_setup, self.available.version)
         except OSError as error:
-            QMessageBox.warning(
-                None, APP_NAME, f"The update couldn't be started: {error}\n\nRun {self.pending_setup} to install it."
-            )
+            ask(None, "The update couldn't be started", f"{error}\n\nRun {self.pending_setup} to install it.", icon="alert")

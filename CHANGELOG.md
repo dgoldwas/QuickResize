@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Preferences and the PDF page picker remember their place and size, as the main window does. All three are saved shortly after each move, not only on closing, and reopen on the same monitor. If that monitor is gone, or the place is off screen, the window moves to where it can be reached.
+
+### Changed
+
+- Settings is now Preferences, with tabs down the side and Cancel and OK. The theme and accent still preview at once, but nothing is kept until you choose OK, including an import. Export still writes its file right away.
+- If an update is ready to install while Preferences has unsaved changes, QuickResize asks about them first.
+- Buttons, fields, sliders, tooltips, and dialogs match WBTunes. Buttons and sliders reached with the keyboard have an accent ring.
+- News about updates, and files that could not be opened, appear as notifications at the bottom right of the file list. Warnings stay until dismissed.
+
 ## 2026.12.24.1 — 2026-12-24
 
 ### Added

@@ -13,6 +13,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from qr import APP_NAME, APP_VERSION, theme
+from qr.glass import FocusRing
 from qr.handoff import Receiver, paths_from_arguments, send_to_running
 from qr.window import MainWindow, asset_path
 
@@ -23,6 +24,7 @@ def create_application(argv: list[str]) -> QApplication:
     app.setApplicationVersion(APP_VERSION)
     app.setStyle("Fusion")
     app.setFont(theme.ui_font(10))
+    FocusRing(app)
     app.setWindowIcon(QIcon(str(asset_path("QuickResize.ico"))))
     return app
 

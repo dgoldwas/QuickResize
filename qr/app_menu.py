@@ -7,10 +7,11 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import QDialog, QGridLayout, QMenu, QMenuBar, QMessageBox
+from PySide6.QtWidgets import QGridLayout, QMenu, QMenuBar
 
 from . import APP_NAME, APP_VERSION
-from .widgets import button, label
+from .glass import GlassDialog, ask
+from .widgets import label
 
 if TYPE_CHECKING:
     from .window import MainWindow
@@ -39,7 +40,7 @@ class AppMenu(QMenuBar):
         self.pages = self._command(edit, "Choose &PDF pages…\tEnter", window.edit_selected_pdf)
         self.clear = self._command(edit, "&Clear list", window.clear_all)
         edit.addSeparator()
-        self.settings = self._command(edit, "&Settings…", window.show_preferences, "Ctrl+,")
+        self.preferences = self._command(edit, "&Preferences…", window.show_preferences, "Ctrl+,")
 
         help_menu = self.addMenu("&Help")
         self._command(help_menu, "&Keyboard shortcuts", self.show_shortcuts, "F1")
@@ -56,16 +57,12 @@ class AppMenu(QMenuBar):
         return action
 
     def show_shortcuts(self) -> None:
-        dialog = QDialog(self.window)
-        dialog.setObjectName("Preferences")
-        dialog.setWindowTitle("Keyboard shortcuts")
-        dialog.setMinimumWidth(390)
-        layout = QGridLayout(dialog)
-        layout.setContentsMargins(22, 20, 22, 20)
+        dialog = GlassDialog(self.window, "Keyboard shortcuts")
+        layout = QGridLayout()
+        dialog.body.addLayout(layout)
         layout.setVerticalSpacing(8)
         layout.setHorizontalSpacing(24)
         layout.setColumnStretch(0, 1)
-        layout.addWidget(label("Keyboard shortcuts", "headline"), 0, 0, 1, 2)
         shortcuts = (
             ("Add files", "Ctrl+O"),
             ("Add folder", "Ctrl+Shift+O"),
@@ -76,19 +73,16 @@ class AppMenu(QMenuBar):
             ("Choose pages for the selected PDF", "Enter"),
             ("Start or cancel resizing", "Ctrl+Enter"),
             ("Cancel resizing", "Esc"),
-            ("Settings", "Ctrl+,"),
+            ("Preferences", "Ctrl+,"),
         )
-        for row, (name, keys) in enumerate(shortcuts, start=1):
-            layout.addWidget(label(name, "body"), row, 0)
+        for row, (name, keys) in enumerate(shortcuts):
+            layout.addWidget(label(name, "dialogBody"), row, 0)
             layout.addWidget(label(keys, "value"), row, 1, Qt.AlignmentFlag.AlignRight)
-        done = button("Done", "primary")
-        done.setDefault(True)
-        done.clicked.connect(dialog.accept)
-        layout.addWidget(done, len(shortcuts) + 1, 1, Qt.AlignmentFlag.AlignRight)
+        dialog.add_button("OK", "primary")
         try:
             dialog.exec()
         finally:
             dialog.deleteLater()
 
     def show_about(self) -> None:
-        QMessageBox.about(self.window, f"About {APP_NAME}", f"<b>{APP_NAME} {APP_VERSION}</b><p>Batch image resizing and conversion for Windows.</p>")
+        ask(self.window, f"{APP_NAME} {APP_VERSION}", "Batch image resizing and conversion for Windows.")

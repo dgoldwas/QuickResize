@@ -15,6 +15,7 @@ from pathlib import Path
 
 from . import theme
 from .core import FORMAT_INFO, MAX_DIMENSION
+from .placement import Placement, from_json, from_qt_geometry, to_json
 from .updates import app_folder, is_installed
 
 
@@ -66,7 +67,6 @@ class Settings:
     destination: str = ""
     save_beside: bool = False
     replace: bool = False
-    geometry: str = ""
     theme_mode: str = theme.DEFAULT_MODE
     accent: str = theme.DEFAULT_ACCENT
     presets: list[SizePreset] = field(default_factory=lambda: list(DEFAULT_PRESETS))
@@ -152,7 +152,6 @@ def _parse(raw: dict[str, object], base: Settings) -> Settings:
     """Build settings from saved values. A missing or damaged value keeps the base value."""
     fmt = raw.get("format")
     destination = raw.get("destination")
-    geometry = raw.get("geometry")
     # Earlier versions stored "next to each source" as a value of the collision rule.
     collision = raw.get("collision")
     mode = raw.get("theme")
@@ -166,7 +165,6 @@ def _parse(raw: dict[str, object], base: Settings) -> Settings:
         destination=_restore_destination(destination.strip()) if isinstance(destination, str) and destination.strip() else base.destination,
         save_beside=(raw.get("save_beside") is True or collision == "beside") if has_place else base.save_beside,
         replace=collision == "overwrite" if collision in ("beside", "overwrite", "unique") else base.replace,
-        geometry=geometry if isinstance(geometry, str) else base.geometry,
         theme_mode=theme.mode_name(mode) if isinstance(mode, str) and theme.mode_name(mode).casefold() == mode.casefold() else base.theme_mode,
         accent=theme.accent_name(accent) if isinstance(accent, str) and theme.accent_name(accent).casefold() == accent.casefold() else base.accent,
         presets=_presets(raw["presets"]) if "presets" in raw else list(base.presets),
@@ -207,7 +205,6 @@ def save_settings(settings: Settings, path: Path | None = None) -> None:
         quality=settings.quality,
         collision="overwrite" if settings.replace else "unique",
         save_beside=settings.save_beside,
-        geometry=settings.geometry,
         theme=settings.theme_mode,
         accent=settings.accent,
         presets=_preset_list(settings.presets),
@@ -222,6 +219,28 @@ def save_settings(settings: Settings, path: Path | None = None) -> None:
             payload.pop("destination", None)
         else:
             payload["destination"] = stored
+    try:
+        _write_json(target, payload)
+    except OSError:
+        pass
+
+
+def load_placement(name: str) -> Placement | None:
+    """Where the window called `name` was last, or None when unknown or damaged."""
+    raw = _read_raw(settings_path())
+    windows = raw.get("windows")
+    saved = from_json(windows.get(name)) if isinstance(windows, dict) else None
+    if saved is None and name == "main":
+        return from_qt_geometry(raw.get("geometry"))
+    return saved
+
+
+def save_placement(name: str, placement: Placement) -> None:
+    """Remember one window's place, leaving everything else in the file alone. Failure is not fatal."""
+    target = settings_path()
+    payload = _read_raw(target)
+    windows = payload.get("windows")
+    payload["windows"] = {**(windows if isinstance(windows, dict) else {}), name: to_json(placement)}
     try:
         _write_json(target, payload)
     except OSError:
@@ -274,11 +293,11 @@ def import_settings(path: Path, current: Settings) -> ImportResult:
         with path.open("r", encoding="utf-8-sig") as handle:
             data = json.load(handle)
     except ValueError as exc:
-        raise ValueError("This file is not QuickResize settings.") from exc
+        raise ValueError("This file does not hold QuickResize preferences.") from exc
     # A copied settings.json works as well as an exported file.
     raw = data.get("settings") if isinstance(data, dict) and data.get("kind") == EXPORT_KIND else data
     if not isinstance(raw, dict) or not _KNOWN_KEYS & raw.keys():
-        raise ValueError("This file is not QuickResize settings.")
+        raise ValueError("This file does not hold QuickResize preferences.")
     raw = {key: value for key, value in raw.items() if key in _KNOWN_KEYS}
     imported = _presets(raw.pop("presets")) if isinstance(raw.get("presets"), list) else []
     destination = raw.pop("destination", None)
@@ -301,5 +320,4 @@ def import_settings(path: Path, current: Settings) -> ImportResult:
             saved.add((preset.width, preset.height))
             result.added_sizes += 1
     merged.presets = presets
-    merged.geometry = current.geometry
     return result

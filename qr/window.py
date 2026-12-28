@@ -7,7 +7,7 @@ import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QObject, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QDragEnterEvent, QDropEvent, QKeySequence, QResizeEvent, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLineEdit,
     QMainWindow,
-    QMessageBox,
     QProgressBar,
     QScrollArea,
     QStackedWidget,
@@ -44,9 +43,11 @@ from .core import (
     run_batch,
     summarize_add,
 )
+from .glass import ToastStack, ask
 from .pdf_picker import PdfPagePicker
+from .placement import WindowPlacement
 from .preferences import PreferencesDialog
-from .settings import Settings, export_settings, import_settings, load_settings, save_settings
+from .settings import Settings, load_placement, load_settings, save_placement, save_settings
 from .size_presets import PresetPicker
 from .thumbnails import ThumbnailService
 from .update_ui import UpdateController
@@ -130,6 +131,8 @@ class MainWindow(QMainWindow):
         self._save_timer.setInterval(500)
         self._save_timer.timeout.connect(self.save_now)
 
+        self._look = (self.settings.theme_mode, self.settings.accent)  # What is on screen, which Preferences may be previewing.
+        self.preferences: PreferencesDialog | None = None
         self._set_color_scheme()
         self._build()
         self._apply_settings()
@@ -141,10 +144,12 @@ class MainWindow(QMainWindow):
         self.updater = UpdateController(self, self.menu.update_action, automatic=getattr(sys, "frozen", False))
         self.updater.report_last_result()
 
-        restored = bool(self.settings.geometry) and self.restoreGeometry(QByteArray.fromHex(self.settings.geometry.encode()))
-        if not restored:
-            screen = self.screen().availableGeometry()
-            self.resize(min(1120, screen.width()), min(760, screen.height()))
+        self.resize(1120, 760)
+        self.placement = self._remember_place(self, "main")
+
+    @staticmethod
+    def _remember_place(widget: QWidget, name: str) -> WindowPlacement:
+        return WindowPlacement(widget, lambda: load_placement(name), lambda placement: save_placement(name, placement))
 
     # ---------------------------------------------------------------- construction
 
@@ -184,7 +189,6 @@ class MainWindow(QMainWindow):
         self.empty_add_files = button("Browse files", "primary", "plus", "ON_ACCENT")
         self.empty_add_files.clicked.connect(self.choose_files)
         self.empty_add_folder = button("Add folder", icon_name="folder")
-        self.empty_add_folder.setMinimumHeight(38)
         self.empty_add_folder.clicked.connect(self.choose_folder)
         self.empty_state = EmptyState(self.empty_add_files, self.empty_add_folder)
         self.empty_state.browse.connect(self.choose_files)
@@ -206,10 +210,10 @@ class MainWindow(QMainWindow):
         self.selection_label = label("", "message")
         header.addWidget(self.selection_label)
         header.addSpacing(4)
-        self.up_button = button("", "ghost", "up", "MUTED", "Move up (Alt+Up)")
+        self.up_button = button("", "icon", "up", "MUTED", "Move up (Alt+Up)")
         self.up_button.clicked.connect(lambda: self.move_selected(-1))
         header.addWidget(self.up_button)
-        self.down_button = button("", "ghost", "down", "MUTED", "Move down (Alt+Down)")
+        self.down_button = button("", "icon", "down", "MUTED", "Move down (Alt+Down)")
         self.down_button.clicked.connect(lambda: self.move_selected(1))
         header.addWidget(self.down_button)
         self.remove_button = button("Remove", "ghost", "trash", "MUTED", "Remove selected (Delete)")
@@ -242,6 +246,7 @@ class MainWindow(QMainWindow):
         self.undo_button.hide()
         message_row.addWidget(self.undo_button)
         layout.addLayout(message_row)
+        self.toasts = ToastStack(area)
         return area
 
     def _build_side_panel(self) -> QWidget:
@@ -325,7 +330,7 @@ class MainWindow(QMainWindow):
         self.destination_input.setAccessibleName("Destination folder")
         self.destination_input.setAcceptDrops(False)
         folder_layout.addWidget(self.destination_input, 1)
-        self.destination_button = button("", icon_name="folder", tooltip="Choose folder")
+        self.destination_button = button("", "icon", "folder", "MUTED", "Choose folder")
         self.destination_button.clicked.connect(self.choose_destination)
         folder_layout.addWidget(self.destination_button)
         body.addWidget(self.folder_area)
@@ -369,7 +374,7 @@ class MainWindow(QMainWindow):
         title_row = QHBoxLayout()
         self.result_title = label("", "resultTitle")
         title_row.addWidget(self.result_title, 1)
-        self.result_close = button("", "ghost", "close", "MUTED", "Dismiss")
+        self.result_close = button("", "icon", "close", "MUTED", "Dismiss")
         self.result_close.clicked.connect(self._dismiss_result)
         title_row.addWidget(self.result_close, 0, Qt.AlignmentFlag.AlignTop)
         card.addLayout(title_row)
@@ -402,7 +407,6 @@ class MainWindow(QMainWindow):
         self.summary_label = label("", "caption", wrap=True)
         layout.addWidget(self.summary_label)
         self.resize_button = button("", "primary")
-        self.resize_button.setMinimumHeight(42)
         self.resize_button.clicked.connect(self.start_or_cancel)
         layout.addWidget(self.resize_button)
         return area
@@ -429,77 +433,64 @@ class MainWindow(QMainWindow):
     # ---------------------------------------------------------------- settings
 
     def show_preferences(self) -> None:
-        dialog = PreferencesDialog(self.settings.theme_mode, self.settings.accent, self)
-        dialog.changed.connect(self._change_appearance)
-        dialog.export_requested.connect(lambda: self.export_preferences(dialog))
-        dialog.import_requested.connect(lambda: self.import_preferences(dialog))
+        dialog = PreferencesDialog(self._collect_settings(), self)
+        dialog.previewed.connect(self._show_appearance)
+        # Signals rather than exec()'s result, so closing the app applies the answer before it saves.
+        dialog.accepted.connect(lambda: self._apply_preferences(dialog))
+        dialog.rejected.connect(self._set_color_scheme)
+        self._remember_place(dialog, "preferences")
+        self.preferences = dialog
         try:
             dialog.exec()
         finally:
+            self.preferences = None
             dialog.deleteLater()
 
-    def export_preferences(self, dialog: PreferencesDialog) -> None:
-        start = str(Path.home() / "Documents" / "QuickResize settings.json")
-        name, _ = QFileDialog.getSaveFileName(dialog, "Export settings", start, "Settings (*.json)")
-        if not name:
-            return
-        try:
-            export_settings(self._collect_settings(), Path(name))
-        except OSError as exc:
-            dialog.note(f"Could not export: {exc.strerror or exc}", "error")
-            return
-        count = len(self.size_picker.presets)
-        dialog.note(f"Exported settings and {count} saved size{'s' if count != 1 else ''} to {Path(name).name}.")
-
-    def import_preferences(self, dialog: PreferencesDialog) -> None:
-        start = str(Path.home() / "Documents")
-        name, _ = QFileDialog.getOpenFileName(dialog, "Import settings", start, "Settings (*.json);;All files (*)")
-        if not name:
-            return
-        try:
-            result = import_settings(Path(name), self._collect_settings())
-        except (OSError, ValueError) as exc:
-            dialog.note(f"Could not import {Path(name).name}: {exc.strerror if isinstance(exc, OSError) and exc.strerror else exc}", "error")
-            return
-        self.settings = result.settings
-        self._apply_settings()
-        self.size_picker.set_presets(result.settings.presets)
+    def _apply_preferences(self, dialog: PreferencesDialog) -> None:
+        chosen = dialog.settings
+        if dialog.imported:
+            self.settings = chosen
+            self._apply_settings()
+            self.size_picker.set_presets(chosen.presets)
+        else:
+            self.settings.theme_mode, self.settings.accent = chosen.theme_mode, chosen.accent
         self._set_color_scheme()
-        dialog.show_appearance(self.settings.theme_mode, self.settings.accent)
         self._refresh()
         self.save_now()
-        parts = []
-        if result.added_sizes:
-            parts.append(f"added {result.added_sizes} saved size{'s' if result.added_sizes != 1 else ''}")
-        if result.existing_sizes:
-            parts.append(f"{result.existing_sizes} {'was' if result.existing_sizes == 1 else 'were'} already saved")
-        text = "Imported settings" + (f": {', '.join(parts)}." if parts else ".")
-        if result.missing_destination:
-            text += f" Kept your save folder, because {result.missing_destination} doesn't exist on this PC."
-        dialog.note(text, "warn" if result.missing_destination else None)
 
-    def _change_appearance(self, mode: str, accent: str) -> None:
-        if (mode, accent) == (self.settings.theme_mode, self.settings.accent):
-            return
-        self.settings.theme_mode, self.settings.accent = mode, accent
-        self._set_color_scheme()
-        self.save_now()
+    def _settle_preferences(self) -> bool:
+        """Before the app closes, ask about unsaved Preferences changes. False means stay open."""
+        dialog = self.preferences
+        if dialog is None or not dialog.isVisible():
+            return True
+        if dialog.has_changes():
+            answer = ask(dialog, "Save your Preferences changes?", f"{APP_NAME} is about to close, and Preferences has changes you haven't saved.", ("Cancel", "Don't save", "Save"))
+            if answer == "Save":
+                dialog.accept()
+                return True
+            if answer != "Don't save":
+                return False
+        dialog.reject()
+        return True
 
     def _set_color_scheme(self) -> None:
-        scheme = getattr(Qt.ColorScheme, self.settings.theme_mode, Qt.ColorScheme.Unknown)
+        self._show_appearance(self.settings.theme_mode, self.settings.accent)
+
+    def _show_appearance(self, mode: str, accent: str) -> None:
+        """Change the look on screen. Only _apply_preferences saves it."""
+        self._look = (mode, accent)
+        scheme = getattr(Qt.ColorScheme, mode, Qt.ColorScheme.Unknown)
         QApplication.styleHints().setColorScheme(scheme)
         self._apply_appearance()
 
     def _system_appearance_changed(self) -> None:
-        if self.settings.theme_mode == "System" and self.isVisible():
+        if self._look[0] == "System" and self.isVisible():
             self._apply_appearance()
 
     def _apply_appearance(self) -> None:
+        mode, accent = self._look
         scheme = QApplication.styleHints().colorScheme()
-        dark = self.settings.theme_mode == "Dark" or (
-            self.settings.theme_mode == "System" and scheme != Qt.ColorScheme.Light
-        )
-        theme.apply(dark, self.settings.accent)
+        theme.apply(mode == "Dark" or (mode == "System" and scheme != Qt.ColorScheme.Light), accent)
 
     def _on_setting_changed(self, *_args: object) -> None:
         self._refresh()
@@ -533,7 +524,6 @@ class MainWindow(QMainWindow):
             destination=self.destination_input.text().strip(),
             save_beside=self.destination_choice.value() == "beside",
             replace=self.exists_choice.value() == "replace",
-            geometry=bytes(self.saveGeometry().toHex().data()).decode(),
             theme_mode=self.settings.theme_mode,
             accent=self.settings.accent,
             presets=list(self.size_picker.presets),
@@ -655,7 +645,12 @@ class MainWindow(QMainWindow):
         self.selection_label.setText(f"{len(rows)} selected")
         self.clear_button.setVisible(not has and self.file_list.count() > 0)
 
+    def notify(self, text: str, warning: bool = False) -> None:
+        """Show news that is not about the queue as a toast. A warning stays until dismissed."""
+        self.toasts.show(text, warning)
+
     def _say(self, text: str, undoable: bool = False) -> None:
+        """Report on the queue in the line under it, where Undo is."""
         self.message_label.setText(text)
         self.undo_button.setVisible(undoable)
         if not undoable:
@@ -835,15 +830,15 @@ class MainWindow(QMainWindow):
         try:
             page_count = pdf_page_count(path)
         except Exception as exc:
-            self._say(f"Could not open {path.name}: {exc}")
-            QMessageBox.warning(self, "Could not open PDF", f"{path.name}\n\n{exc}")
+            self.notify(f"Could not open {path.name}: {exc}", warning=True)
             return None, None
         if page_count < 1:
-            QMessageBox.information(self, "No pages", f"{path.name} does not contain any pages.")
+            self.notify(f"{path.name} does not contain any pages.", warning=True)
             return None, None
         self.is_picking = True
         try:
             picker = PdfPagePicker(path, page_count, self.thumbnails, initial, position, self)
+            self._remember_place(picker, "pdf_pages")
             try:
                 accepted = picker.exec() == PdfPagePicker.DialogCode.Accepted
                 return (picker.selected_pages() if accepted else None), page_count
@@ -1174,7 +1169,7 @@ class MainWindow(QMainWindow):
         try:
             os.startfile(folder)  # type: ignore[attr-defined]
         except OSError as exc:
-            self._say(f"Could not open folder: {exc}")
+            self.notify(f"Could not open folder: {exc}", warning=True)
 
     def retry_failed(self) -> None:
         if not self._can_accept_files() or self._output_blocker():
@@ -1194,11 +1189,16 @@ class MainWindow(QMainWindow):
             event.ignore()
             if self._close_after_run:
                 return
-            answer = QMessageBox.question(self, "Stop and quit?", "Images are still being resized. Stop after the files in progress and quit?")
-            if answer == QMessageBox.StandardButton.Yes:
+            answer = ask(self, "Stop and quit?", "Images are still being resized. Stop after the files in progress and quit?", ("No", "Yes"))
+            if answer == "Yes" and not self._settle_preferences():
+                return
+            if answer == "Yes":
                 self._close_after_run = True
                 self.cancel()
                 self.hide()  # The window goes now; the process exits when the workers finish.
+            return
+        if not self._settle_preferences():
+            event.ignore()
             return
         self.closed.emit()
         self._waiting_timer.stop()

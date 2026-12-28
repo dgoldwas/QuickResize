@@ -53,9 +53,33 @@ class Colors:
     SUCCESS: str
     DANGER: str
     WARNING: str
+    # Control fills shared with WBTunes. They are #AARRGGBB, so they sit on any background.
+    TEXT_BODY: str
+    QUIET: str
+    QUIET_HOVER: str
+    QUIET_PRESSED: str
+    SUBTLE: str
+    HOVER: str
+    SELECTED: str
+    TRACK: str
+    SEGMENT: str
+    SEGMENT_ON: str
+    FIELD: str
+    FIELD_FOCUS: str
+    FIELD_BORDER: str
+    BORDER_HOVER: str
+    DIVIDER: str
+    DIALOG_BORDER: str
+    TOAST: str
+    TOAST_BORDER: str
+    SCROLL: str
+    SCROLL_HOVER: str
+    ERROR_BORDER: str
+    DANGER_FILL: str = "#C4453B"
     ACCENT: str = ACCENTS[DEFAULT_ACCENT].dark
     ACCENT_TEXT: str = ACCENTS[DEFAULT_ACCENT].dark
-    ON_ACCENT: str = "#14161A"
+    ON_ACCENT: str = "#1A1A1C"
+    SELECTION_MARK: str = ACCENTS[DEFAULT_ACCENT].dark
 
 
 DARK = Colors(
@@ -63,12 +87,22 @@ DARK = Colors(
     SURFACE_PRESSED="#343840", WELL="#121419", BORDER="#2C3038", BORDER_STRONG="#515761",
     MENU="#1B1F27", MENU_BORDER="#363B46", TEXT="#F2F4F8", MUTED="#A6AEBD", FAINT="#8C95A6",
     SUCCESS="#3DDC97", DANGER="#FF8A8A", WARNING="#E9B44C",
+    TEXT_BODY="#D6D6DA", QUIET="#12FFFFFF", QUIET_HOVER="#1FFFFFFF", QUIET_PRESSED="#0DFFFFFF", SUBTLE="#09FFFFFF",
+    HOVER="#0FFFFFFF", SELECTED="#17FFFFFF", TRACK="#24FFFFFF", SEGMENT="#0FFFFFFF", SEGMENT_ON="#21FFFFFF",
+    FIELD="#0FFFFFFF", FIELD_FOCUS="#17FFFFFF", FIELD_BORDER="#17FFFFFF", BORDER_HOVER="#47FFFFFF", DIVIDER="#12FFFFFF",
+    DIALOG_BORDER="#1AFFFFFF", TOAST="#343439", TOAST_BORDER="#24FFFFFF", SCROLL="#33FFFFFF", SCROLL_HOVER="#59FFFFFF",
+    ERROR_BORDER="#E5645A",
 )
 LIGHT = Colors(
     BG="#F0F0F3", PANEL="#FAFAFB", SURFACE="#FCFCFD", SURFACE_HOVER="#E9E9ED",
     SURFACE_PRESSED="#E2E2E7", WELL="#E8E8EC", BORDER="#D6D6DB", BORDER_STRONG="#A2A2AB",
     MENU="#FCFCFD", MENU_BORDER="#D6D6DB", TEXT="#1B1B1E", MUTED="#55555C", FAINT="#62626D",
     SUCCESS="#2E7D4F", DANGER="#B3261E", WARNING="#825806",
+    TEXT_BODY="#2C2C31", QUIET="#0D000000", QUIET_HOVER="#17000000", QUIET_PRESSED="#08000000", SUBTLE="#08000000",
+    HOVER="#0D000000", SELECTED="#12000000", TRACK="#1F000000", SEGMENT="#0D000000", SEGMENT_ON="#FFFFFF",
+    FIELD="#FFFFFF", FIELD_FOCUS="#FFFFFF", FIELD_BORDER="#1F000000", BORDER_HOVER="#4D000000", DIVIDER="#12000000",
+    DIALOG_BORDER="#17000000", TOAST="#FFFFFF", TOAST_BORDER="#1F000000", SCROLL="#33000000", SCROLL_HOVER="#59000000",
+    ERROR_BORDER="#D93025",
 )
 colors = DARK
 
@@ -102,11 +136,11 @@ def apply(dark: bool, name: str) -> None:
     ink = tint.dark if dark else tint.ink
     while not dark and min(_contrast(ink, surface) for surface in (base.BG, base.WELL, base.SURFACE_PRESSED)) < 4.5:
         ink = QColor(ink).darker(108).name().upper()
-    on_fill = max(("#14161A", "#FFFFFF", "#000000"), key=lambda color: _contrast(color, fill))
+    on_fill = max(("#1A1A1C", "#FFFFFF", "#000000"), key=lambda color: _contrast(color, fill))
     # Prefer the suite's near-black when it provides enough contrast.
-    if _contrast("#14161A", fill) >= 4.5:
-        on_fill = "#14161A"
-    selected = replace(base, ACCENT=fill, ACCENT_TEXT=ink, ON_ACCENT=on_fill)
+    if _contrast("#1A1A1C", fill) >= 4.5:
+        on_fill = "#1A1A1C"
+    selected = replace(base, ACCENT=fill, ACCENT_TEXT=ink, ON_ACCENT=on_fill, SELECTION_MARK=ink if dark else base.TEXT)
     app = QApplication.instance()
     if colors == selected and app.styleSheet():
         return
@@ -125,7 +159,14 @@ def apply(dark: bool, name: str) -> None:
     for key in (role.WindowText, role.Text, role.ButtonText):
         palette.setColor(QPalette.ColorGroup.Disabled, key, QColor(colors.FAINT))
     QApplication.setPalette(palette)
-    app.setStyleSheet(_STYLESHEET.format_map(vars(colors)))
+    app.setStyleSheet((_CONTROLS + _APP).format_map({
+        **vars(colors),
+        "ACCENT_HOVER": with_alpha(colors.ACCENT, 230).name(QColor.NameFormat.HexArgb),
+        "ACCENT_PRESSED": with_alpha(colors.ACCENT, 194).name(QColor.NameFormat.HexArgb),
+        "DANGER_HOVER": with_alpha(colors.DANGER_FILL, 230).name(QColor.NameFormat.HexArgb),
+        "DANGER_PRESSED": with_alpha(colors.DANGER_FILL, 194).name(QColor.NameFormat.HexArgb),
+    }))
+
 
 _ICONS = {
     "plus": '<path d="M12 5v14M5 12h14"/>',
@@ -143,6 +184,9 @@ _ICONS = {
     "upload": '<path d="M12 16V5M7 10l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
     "monitor": '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>',
     "sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+    "palette": '<path d="M12 3a9 9 0 0 0 0 18c1.5 0 2.2-.9 2.2-2 0-1.3-1-1.6-1-2.7 0-1 .8-1.7 1.9-1.7H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3z"/><circle cx="7.6" cy="12.4" r=".9"/><circle cx="9.6" cy="8.2" r=".9"/><circle cx="14.6" cy="7.6" r=".9"/>',
+    "archive": '<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/>',
+    "info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.2"/>',
     "chevron": '<path d="M7 10l5 5 5-5"/>',
     "moon": '<path d="M20 15A8 8 0 1 1 9 4a7 7 0 0 0 11 11z"/>',
 }
@@ -176,6 +220,10 @@ def _icon(name: str, color: str, disabled: str, size: int) -> QIcon:
     return result
 
 
+def is_dark() -> bool:
+    return colors.BG == DARK.BG
+
+
 def with_alpha(color: str, alpha: int) -> QColor:
     result = QColor(color)
     result.setAlpha(alpha)
@@ -195,16 +243,104 @@ def ui_font(point_size: float = 10, weight: QFont.Weight = QFont.Weight.Normal, 
     return font
 
 
-_STYLESHEET = """
+# The standard controls, matching WBTunes. Nothing here is specific to QuickResize, so the
+# block can be copied together with the tokens above. Keyboard focus is drawn by glass.FocusRing.
+_CONTROLS = """
 * {{ outline: none; }}
 QWidget {{ color: {TEXT}; }}
-QMainWindow, QDialog, #Workspace {{ background: {BG}; }}
+QLabel {{ background: transparent; }}
+QLabel[role="title"] {{ font-size: 18px; font-weight: 600; }}
+QLabel[role="dialogTitle"] {{ font-size: 17px; font-weight: 600; }}
+QLabel[role="dialogBody"] {{ color: {TEXT_BODY}; font-size: 13px; }}
+QLabel[role="field"] {{ color: {MUTED}; font-size: 13px; }}
+QLabel[role="heading"] {{ font-size: 13px; font-weight: 600; }}
+QLabel[role="hint"] {{ color: {FAINT}; font-size: 13px; }}
+QLabel[role="hint"][tone="warn"] {{ color: {WARNING}; }}
+QLabel[role="hint"][tone="error"] {{ color: {DANGER}; }}
+
+QPushButton {{
+    background: {QUIET}; border: none; border-radius: 8px;
+    padding: 0 14px; font-size: 13px; min-height: 32px;
+}}
+QPushButton:hover {{ background: {QUIET_HOVER}; }}
+QPushButton:pressed {{ background: {QUIET_PRESSED}; color: {TEXT_BODY}; }}
+QPushButton:disabled {{ background: {SUBTLE}; color: {FAINT}; }}
+
+QPushButton[kind="primary"] {{ background: {ACCENT}; color: {ON_ACCENT}; font-weight: 600; }}
+QPushButton[kind="primary"]:hover {{ background: {ACCENT_HOVER}; }}
+QPushButton[kind="primary"]:pressed {{ background: {ACCENT_PRESSED}; }}
+QPushButton[kind="primary"]:disabled {{ background: {QUIET}; color: {FAINT}; }}
+
+QPushButton[kind="danger"] {{ background: {DANGER_FILL}; color: #FFFFFF; font-weight: 600; }}
+QPushButton[kind="danger"]:hover {{ background: {DANGER_HOVER}; }}
+QPushButton[kind="danger"]:pressed {{ background: {DANGER_PRESSED}; }}
+QPushButton[kind="danger"]:disabled {{ background: {QUIET}; color: {FAINT}; }}
+
+QPushButton[kind="ghost"] {{ background: transparent; color: {MUTED}; padding: 0 10px; }}
+QPushButton[kind="ghost"]:hover {{ background: {QUIET_HOVER}; }}
+QPushButton[kind="ghost"]:pressed {{ background: {QUIET_PRESSED}; }}
+QPushButton[kind="ghost"]:disabled {{ background: transparent; color: {FAINT}; }}
+
+QPushButton[kind="icon"] {{ background: transparent; padding: 0; min-width: 32px; max-width: 32px; max-height: 32px; }}
+QPushButton[kind="icon"]:hover {{ background: {QUIET_HOVER}; }}
+QPushButton[kind="icon"]:pressed {{ background: {QUIET_PRESSED}; }}
+QPushButton[kind="icon"]:disabled {{ background: transparent; }}
+QPushButton[kind="toastClose"] {{ background: transparent; padding: 0; border-radius: 7px; min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px; }}
+QPushButton[kind="toastClose"]:hover {{ background: {QUIET_HOVER}; }}
+QPushButton[kind="toastClose"]:pressed {{ background: {QUIET_PRESSED}; }}
+
+QPushButton[kind="picker"] {{ background: {FIELD}; border: 1px solid {FIELD_BORDER}; border-radius: 7px; padding: 0 10px; min-height: 30px; }}
+QPushButton[kind="picker"]:hover {{ border-color: {BORDER_HOVER}; }}
+QPushButton[kind="picker"]:pressed, QPushButton[kind="picker"][open="true"], QPushButton[kind="picker"]:focus {{ border-color: {ACCENT_TEXT}; }}
+QPushButton[kind="picker"]:disabled {{ background: {SUBTLE}; }}
+
+#Segmented {{ background: {SEGMENT}; border: none; border-radius: 8px; }}
+QPushButton[kind="segment"] {{ background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 0 2px; color: {MUTED}; min-height: 24px; max-height: 24px; }}
+QPushButton[kind="segment"]:hover {{ color: {TEXT}; }}
+QPushButton[kind="segment"]:checked {{ background: {SEGMENT_ON}; border-color: {DIVIDER}; color: {TEXT}; font-weight: 600; }}
+QPushButton[kind="segment"]:disabled {{ color: {FAINT}; }}
+QPushButton[kind="segment"]:checked:disabled {{ background: {QUIET}; color: {MUTED}; }}
+
+QLineEdit {{
+    background: {FIELD}; border: 1px solid {FIELD_BORDER}; border-radius: 7px; padding: 0 7px; min-height: 30px;
+    font-size: 13px; selection-background-color: {ACCENT}; selection-color: {ON_ACCENT};
+}}
+QLineEdit:focus {{ background: {FIELD_FOCUS}; border-color: {ACCENT_TEXT}; }}
+QLineEdit:disabled {{ background: {SUBTLE}; color: {FAINT}; }}
+QLineEdit[invalid="true"] {{ border-color: {ERROR_BORDER}; }}
+
+QSlider::groove:horizontal {{ height: 4px; background: {TRACK}; border-radius: 2px; }}
+QSlider::sub-page:horizontal {{ background: {ACCENT}; border-radius: 2px; }}
+QSlider::handle:horizontal {{ background: {TEXT}; width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; }}
+QSlider::sub-page:horizontal:disabled {{ background: {TRACK}; }}
+QSlider::handle:horizontal:disabled {{ background: {FAINT}; }}
+
+QProgressBar {{ background: {TRACK}; border: none; border-radius: 2px; max-height: 4px; min-height: 4px; }}
+QProgressBar::chunk {{ background: {ACCENT}; border-radius: 2px; }}
+
+QScrollArea {{ background: transparent; border: none; }}
+QScrollBar:vertical {{ background: transparent; width: 12px; margin: 0; }}
+QScrollBar::handle:vertical {{ background: {SCROLL}; border-radius: 3px; min-height: 28px; margin: 3px; }}
+QScrollBar::handle:vertical:hover {{ background: {SCROLL_HOVER}; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
+
+QToolTip {{ background: {MENU}; color: {TEXT}; border: 1px solid {MENU_BORDER}; border-radius: 8px; padding: 1px 3px; font-size: 12px; }}
+
+QDialog#GlassDialog {{ background: transparent; }}
 QDialog#Preferences {{ background: {PANEL}; }}
+#PageScroll, #Page {{ background: transparent; border: none; }}
+#Toast {{ background: {TOAST}; border: 1px solid {TOAST_BORDER}; border-radius: 10px; }}
+#Toast QLabel {{ font-size: 13px; }}
+"""
+
+# QuickResize's own panels and compact controls.
+_APP = """
+QMainWindow, QDialog, #Workspace {{ background: {BG}; }}
 #SidePanel {{ background: {PANEL}; border-left: 1px solid {BORDER}; }}
 #SideScroll, #SideContent {{ background: {PANEL}; border: none; }}
 #ActionArea {{ background: {PANEL}; border-top: 1px solid {BORDER}; }}
 
-QLabel {{ background: transparent; }}
 QLabel[role="section"] {{ color: {MUTED}; font-size: 9pt; font-weight: 600; }}
 QLabel[role="count"] {{ font-size: 10.5pt; font-weight: 600; }}
 QLabel[role="caption"] {{ color: {FAINT}; font-size: 8.5pt; }}
@@ -218,108 +354,28 @@ QLabel[role="body"] {{ color: {MUTED}; font-size: 10pt; }}
 QLabel[role="resultTitle"] {{ font-size: 10.5pt; font-weight: 600; }}
 QLabel[role="resultBody"] {{ color: {MUTED}; font-size: 9pt; }}
 
-QPushButton {{
-    background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 8px;
-    padding: 6px 12px; font-size: 9.5pt; min-height: 20px;
-}}
-QPushButton:hover {{ background: {SURFACE_HOVER}; border-color: {BORDER_STRONG}; }}
-QPushButton:pressed {{ background: {SURFACE_PRESSED}; }}
-QPushButton:disabled {{ color: {FAINT}; background: {PANEL}; border-color: {BORDER}; }}
-QPushButton:focus {{ border-color: {ACCENT_TEXT}; }}
-
-QPushButton[kind="primary"] {{
-    background: {ACCENT}; border: 1px solid {ACCENT}; color: {ON_ACCENT};
-    font-size: 10.5pt; font-weight: 600; padding: 9px 16px; border-radius: 9px;
-}}
-QPushButton[kind="primary"]:hover {{ border-color: {ON_ACCENT}; }}
-QPushButton[kind="primary"]:pressed {{ border-color: {BORDER_STRONG}; }}
-QPushButton[kind="primary"]:disabled {{ background: {SURFACE}; border-color: {SURFACE}; color: {FAINT}; }}
-QPushButton[kind="primary"]:focus {{ border-color: {ON_ACCENT}; }}
-
-QPushButton[kind="ghost"] {{ background: transparent; border-color: transparent; color: {MUTED}; padding: 5px 9px; }}
-QPushButton[kind="ghost"]:hover {{ background: {SURFACE_HOVER}; color: {TEXT}; }}
-QPushButton[kind="ghost"]:pressed {{ background: {SURFACE_PRESSED}; }}
-QPushButton[kind="ghost"]:disabled {{ background: transparent; color: {FAINT}; }}
-QPushButton[kind="ghost"]:focus {{ border-color: {ACCENT_TEXT}; }}
-
-QPushButton[kind="link"] {{ background: transparent; border: none; color: {ACCENT_TEXT}; font-weight: 600; padding: 2px 6px; min-height: 16px; }}
+QPushButton[kind="link"] {{ background: transparent; color: {ACCENT_TEXT}; font-size: 9.5pt; font-weight: 600; padding: 2px 6px; min-height: 16px; }}
 QPushButton[kind="link"]:hover {{ color: {TEXT}; }}
-QPushButton[kind="link"]:focus {{ border: 1px solid {ACCENT_TEXT}; border-radius: 4px; }}
-
-
-QPushButton[kind="picker"] {{ background: {WELL}; border: 1px solid {BORDER}; border-radius: 8px; padding: 6px 9px; min-height: 20px; }}
-QPushButton[kind="picker"]:hover {{ background: {WELL}; border-color: {BORDER_STRONG}; }}
-QPushButton[kind="picker"]:pressed, QPushButton[kind="picker"][open="true"] {{ background: {WELL}; border-color: {ACCENT_TEXT}; }}
-QPushButton[kind="picker"]:focus {{ border-color: {ACCENT_TEXT}; }}
-QPushButton[kind="picker"]:disabled {{ background: {PANEL}; border-color: {BORDER}; }}
 
 #PresetPopup {{ background: {MENU}; border: 1px solid {MENU_BORDER}; border-radius: 10px; }}
 #PresetScroll, #PresetList {{ background: transparent; border: none; }}
 #PresetDivider {{ background: {BORDER}; border: none; }}
-#PresetEditor {{ background: {WELL}; border: 1px solid {BORDER}; border-radius: 8px; }}
-#PresetEditor QLineEdit {{ background: {SURFACE}; padding: 4px 7px; }}
-#PresetEditor QLineEdit:focus {{ border-color: {ACCENT_TEXT}; }}
-#PresetEditor QLineEdit[invalid="true"] {{ border-color: {DANGER}; }}
+#PresetEditor {{ background: {SUBTLE}; border: 1px solid {DIVIDER}; border-radius: 10px; }}
 QPushButton[kind="presetItem"] {{ background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 0; min-height: 30px; max-height: 30px; }}
-QPushButton[kind="presetItem"]:hover {{ background: {SURFACE_HOVER}; }}
-QPushButton[kind="presetItem"]:pressed {{ background: {SURFACE_PRESSED}; }}
-QPushButton[kind="presetItem"]:focus {{ background: {SURFACE_HOVER}; border-color: {ACCENT_TEXT}; }}
+QPushButton[kind="presetItem"][active="true"] {{ background: {SELECTED}; }}
+QPushButton[kind="presetItem"]:hover {{ background: {QUIET_HOVER}; }}
+QPushButton[kind="presetItem"]:focus {{ background: {QUIET_HOVER}; border-color: {ACCENT_TEXT}; }}
 QPushButton[kind="presetAction"] {{ background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 0 8px; min-height: 30px; max-height: 30px; text-align: left; color: {ACCENT_TEXT}; font-weight: 600; }}
-QPushButton[kind="presetAction"]:hover {{ background: {SURFACE_HOVER}; }}
-QPushButton[kind="presetAction"]:pressed {{ background: {SURFACE_PRESSED}; }}
+QPushButton[kind="presetAction"]:hover {{ background: {QUIET_HOVER}; }}
 QPushButton[kind="presetAction"]:focus {{ border-color: {ACCENT_TEXT}; }}
 QPushButton[kind="presetAction"]:disabled {{ background: transparent; color: {FAINT}; }}
-QPushButton[kind="rowTool"] {{ background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 0; min-height: 20px; }}
-QPushButton[kind="rowTool"]:hover {{ background: {SURFACE_PRESSED}; }}
-QPushButton[kind="rowTool"]:focus {{ border-color: {ACCENT_TEXT}; }}
-QPushButton[kind="rowSave"] {{ background: {ACCENT}; border: 1px solid {ACCENT}; border-radius: 6px; padding: 0; min-height: 20px; }}
-QPushButton[kind="rowSave"]:hover {{ border-color: {ON_ACCENT}; }}
-QPushButton[kind="rowSave"]:focus {{ border-color: {ON_ACCENT}; }}
-QPushButton[kind="rowSave"]:disabled {{ background: {SURFACE_PRESSED}; border-color: {SURFACE_PRESSED}; }}
-
-#Segmented {{ background: {WELL}; border: 1px solid {BORDER}; border-radius: 9px; }}
-QPushButton[kind="segment"] {{ background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 4px 2px; font-size: 9pt; color: {MUTED}; min-height: 18px; }}
-QPushButton[kind="segment"]:hover {{ background: {SURFACE}; color: {TEXT}; }}
-QPushButton[kind="segment"]:checked {{ background: {SURFACE}; border-color: {BORDER_STRONG}; color: {TEXT}; font-weight: 600; }}
-QPushButton[kind="segment"]:focus {{ border-color: {ACCENT_TEXT}; }}
-QPushButton[kind="segment"]:disabled {{ background: transparent; border-color: transparent; color: {FAINT}; }}
-QPushButton[kind="segment"]:checked:disabled {{ background: {SURFACE}; border-color: {BORDER}; color: {MUTED}; }}
-#Preferences QPushButton[kind="segment"]:checked {{ border-color: {ACCENT_TEXT}; }}
-
-QPushButton[kind="swatch"] {{ border-radius: 16px; text-align: left; padding: 5px 9px; }}
-QPushButton[kind="swatch"]:checked {{ border-color: {ACCENT_TEXT}; font-weight: 600; }}
-QPushButton[kind="swatch"]:focus {{ border: 2px solid {ACCENT_TEXT}; padding: 4px 8px; }}
-
-QLineEdit {{
-    background: {WELL}; border: 1px solid {BORDER}; border-radius: 8px; padding: 6px 9px;
-    font-size: 9.5pt; selection-background-color: {ACCENT}; selection-color: {ON_ACCENT};
-}}
-QLineEdit:hover {{ border-color: {BORDER_STRONG}; }}
-QLineEdit:focus {{ border-color: {ACCENT_TEXT}; }}
-QLineEdit:disabled {{ color: {FAINT}; }}
-QLineEdit[invalid="true"] {{ border-color: {DANGER}; }}
-
-QSlider::groove:horizontal {{ height: 4px; background: {BORDER_STRONG}; border-radius: 2px; }}
-QSlider::sub-page:horizontal {{ background: {ACCENT}; border-radius: 2px; }}
-QSlider::handle:horizontal {{ background: {ACCENT}; border: 1px solid {ACCENT_TEXT}; width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; }}
-QSlider::handle:horizontal:hover {{ background: {ACCENT_TEXT}; }}
-QSlider::handle:horizontal:focus {{ background: {ACCENT_TEXT}; }}
-QSlider::sub-page:horizontal:disabled {{ background: {BORDER_STRONG}; }}
-QSlider::handle:horizontal:disabled {{ background: {FAINT}; }}
-
-QProgressBar {{ background: {BORDER}; border: none; border-radius: 3px; max-height: 6px; min-height: 6px; }}
-QProgressBar::chunk {{ background: {ACCENT}; border-radius: 3px; }}
+QPushButton[kind="rowTool"] {{ background: transparent; border-radius: 7px; padding: 0; min-height: 20px; }}
+QPushButton[kind="rowTool"]:hover {{ background: {QUIET_HOVER}; }}
+QPushButton[kind="rowSave"] {{ background: {ACCENT}; padding: 0; min-height: 20px; }}
+QPushButton[kind="rowSave"]:hover {{ background: {ACCENT_HOVER}; }}
+QPushButton[kind="rowSave"]:disabled {{ background: {QUIET}; }}
 
 QListWidget {{ background: transparent; border: none; }}
-
-QScrollArea {{ background: transparent; border: none; }}
-QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
-QScrollBar::handle:vertical {{ background: {BORDER_STRONG}; border-radius: 3px; min-height: 28px; }}
-QScrollBar::handle:vertical:hover {{ background: {FAINT}; }}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
-QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
-
-QToolTip {{ background: {SURFACE_HOVER}; color: {TEXT}; border: 1px solid {BORDER_STRONG}; padding: 4px 6px; }}
 
 QMenuBar {{ background: {PANEL}; border-bottom: 1px solid {BORDER}; padding: 3px 10px; }}
 QMenuBar::item {{ background: transparent; padding: 5px 10px; border-radius: 5px; }}
@@ -333,6 +389,4 @@ QMenu::separator {{ height: 1px; margin: 4px 6px; background: {BORDER}; }}
 #ResultCard {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 10px; }}
 #ResultCard[tone="ok"] {{ border-color: {SUCCESS}; }}
 #ResultCard[tone="warn"] {{ border-color: {WARNING}; }}
-
-QMessageBox {{ background: {PANEL}; }}
 """
