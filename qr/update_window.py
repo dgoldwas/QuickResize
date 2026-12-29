@@ -28,6 +28,7 @@ class Choice:
     primary: bool = False
     keep_open: bool = False
     enabled: bool = True
+    focus: bool = False  # Instead of the last one.
     tooltip: str = ""
 
 
@@ -64,7 +65,7 @@ class UpdateWindow(QDialog):
         self.buttons: dict[str, QPushButton] = {}
 
     def show_state(self, title: str, heading: str, text: str, choices: tuple[Choice, ...], progress: float | None = None) -> None:
-        """Replace what the window says. The main button, or else the closing one, is last and gets the focus.
+        """Replace what the window says. The last button that can be used gets the focus, unless a choice asks for it.
 
         `progress` shows a bar, from 0 to 1, or below 0 while the end is unknown.
         """
@@ -85,9 +86,9 @@ class UpdateWindow(QDialog):
             widget.show()  # Only a shown button can take the focus.
             self.buttons[choice.text] = widget
         self.set_text(text, progress)
-        main = [widget for widget in self.buttons.values() if widget.isEnabled()][-1]
-        main.setDefault(True)
-        main.setFocus()
+        chosen = next((choice for choice in choices if choice.focus), [choice for choice in choices if choice.enabled][-1])
+        self.buttons[chosen.text].setDefault(True)  # What Enter presses.
+        self.buttons[chosen.text].setFocus()
         QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self, f"{heading}. {text}"))
 
     def set_text(self, text: str, progress: float | None = None) -> None:

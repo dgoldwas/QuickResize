@@ -232,7 +232,7 @@ def test_a_check_joins_the_automatic_one_under_way(window, source):  # noqa: F81
 
 def test_a_download_asks_before_closing(window, source, launched):  # noqa: F811
     ready(window, source)
-    assert shown() == ("Update ready", "The update is ready", f"QuickResize will close, install {NEW} and reopen.", ["Later", "Install now*"])
+    assert shown() == ("Update ready", "The update is ready", f"QuickResize will close, install {NEW} and reopen. Windows will ask for permission.", ["Later", "Install now*"])
     click("Later")
     assert window.isVisible() and window.menu.update_action.text() == "Install update"
     ask(window)
@@ -240,6 +240,18 @@ def test_a_download_asks_before_closing(window, source, launched):  # noqa: F811
     assert not window.isVisible() and dialogs() == []
     ((path, version),) = launched
     assert version == NEW and path.read_bytes() == SETUP
+
+
+@pytest.mark.parametrize("key", [Qt.Key.Key_Return, Qt.Key.Key_Space])
+def test_a_stray_key_does_not_install(window, source, launched, key):  # noqa: F811
+    ready(window, source)
+    dialog = dialogs()[0]
+    assert dialog.focusWidget() is dialog.buttons["Later"] and dialog.buttons["Install now"].property("kind") == "primary"
+    QTest.keyClick(dialog.focusWidget(), key)
+    assert dialogs() == [] and window.isVisible() and launched == []
+    ask(window)
+    assert dialogs()[0].focusWidget() is dialogs()[0].buttons["Later"]
+    click("Later")
 
 
 def test_later_means_closing_afterward_does_not_install(window, source, launched):  # noqa: F811
@@ -293,14 +305,14 @@ def test_the_question_waits_for_a_batch(window, source, later):  # noqa: F811
         pump(100)
         assert dialogs() == []
         ask(window)
-        assert shown()[2:] == (f"QuickResize will close, install {NEW} and reopen.\n\nFinish or cancel the batch first.", ["Later", "Install now*"])
+        assert shown()[2:] == (f"QuickResize will close, install {NEW} and reopen. Finish or cancel the batch first. Windows will ask for permission.", ["Later", "Install now*"])
         assert not dialogs()[0].buttons["Install now"].isEnabled()
         if later:
             click("Later")
     finally:
         window.is_running = False
     wait(lambda: dialogs() and dialogs()[0].buttons["Install now"].isEnabled(), 10)
-    assert shown()[2] == f"QuickResize will close, install {NEW} and reopen."
+    assert shown()[2] == f"QuickResize will close, install {NEW} and reopen. Windows will ask for permission."
 
 
 def test_a_check_answers_during_a_batch(window, source):  # noqa: F811

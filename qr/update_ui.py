@@ -318,13 +318,15 @@ class UpdateController(QObject):
     # ---------------------------------------------------------------- installing
 
     def _show_ready(self) -> None:
+        # It can open by itself, so a stray Enter or Space must not close the app.
         running = self.window.is_running
         text = f"{APP_NAME} will close, install {self._chosen.version} and reopen."
         if running:
-            text += "\n\nFinish or cancel the batch first."
+            text += " Finish or cancel the batch first."
         elif self.window.entries:
-            text += "\n\nThe list of files is not kept."
-        self._show("Update ready", "The update is ready", text, Choice("Later"), Choice("Install now", self._install, primary=True, enabled=not running))
+            text += " The list of files is not kept."
+        text += " Windows will ask for permission."
+        self._show("Update ready", "The update is ready", text, Choice("Later", focus=True), Choice("Install now", self._install, primary=True, enabled=not running))
         if running:
             self._show_when_free(self._show_ready)  # Asks again, or allows it in the open window, once the batch is done.
 
