@@ -255,6 +255,8 @@ QWidget {{ color: {TEXT}; }}
 QLabel {{ background: transparent; }}
 QLabel[role="title"] {{ font-size: 18px; font-weight: 600; }}
 QLabel[role="dialogTitle"] {{ font-size: 17px; font-weight: 600; }}
+QLabel[role="updateHeading"] {{ font-size: 21px; font-weight: 600; }}
+QLabel[role="updateBody"] {{ color: {MUTED}; font-size: 13px; }}
 QLabel[role="dialogBody"] {{ color: {TEXT_BODY}; font-size: 13px; }}
 QLabel[role="field"] {{ color: {MUTED}; font-size: 13px; }}
 QLabel[role="heading"] {{ font-size: 13px; font-weight: 600; }}
@@ -332,7 +334,7 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: tran
 QToolTip {{ background: {MENU}; color: {TEXT}; border: 1px solid {MENU_BORDER}; border-radius: 8px; padding: 1px 3px; font-size: 12px; }}
 
 QDialog#GlassDialog {{ background: transparent; }}
-QDialog#Preferences {{ background: {PANEL}; }}
+QDialog#Preferences, QDialog#UpdateWindow {{ background: {PANEL}; }}
 #PageScroll, #Page {{ background: transparent; border: none; }}
 #Toast {{ background: {TOAST}; border: 1px solid {TOAST_BORDER}; border-radius: 10px; }}
 #Toast QLabel {{ font-size: 13px; }}

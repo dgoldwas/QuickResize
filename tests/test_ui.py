@@ -14,7 +14,7 @@ from PySide6.QtGui import QDragEnterEvent, QDropEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QPushButton
 
-from qr import core, glass, settings as settings_module, theme, updates
+from qr import core, glass, settings as settings_module, theme
 from qr.pdf_picker import PdfPagePicker
 from qr.preferences import PreferencesDialog
 from qr.settings import Settings, load_settings
@@ -859,20 +859,17 @@ def test_preferences_tabs_change_with_arrow_keys(window):
 
 
 @pytest.mark.parametrize(("answer", "closes", "accent"), [("Cancel", False, "Butter"), (None, False, "Butter"), ("Don't save", True, "Butter"), ("Save", True, "Sky")])
-def test_an_update_asks_about_unsaved_preferences(window, settings_file, tmp_path, monkeypatch, answer, closes, accent):
-    asked, launched = [], []
+def test_closing_asks_about_unsaved_preferences(window, settings_file, monkeypatch, answer, closes, accent):
+    asked = []
     monkeypatch.setattr("qr.window.ask", lambda _parent, title, *_a, **_k: asked.append(title) or answer)
-    monkeypatch.setattr(updates, "launch_installer_after_exit", lambda *args: launched.append(args))
-    window.updater.available = updates.AvailableUpdate("2099.01.01.1", "", "", "", "", 0, None)
 
     def act(dialog):
         dialog.accents["Sky"].click()
-        window.updater._on_downloaded(tmp_path / "Setup.exe")
+        window.close()
         assert asked == ["Save your Preferences changes?"]
-        assert window.isVisible() is not closes and dialog.isVisible() is not closes and bool(launched) is closes
+        assert window.isVisible() is not closes and dialog.isVisible() is not closes
         if not closes:
-            assert dialog.has_changes() and window.menu.update_action.text() == "Install update"
-            assert window.menu.update_action.isEnabled() and "update is ready" in window.toasts.toasts[-1].text
+            assert dialog.has_changes()
             dialog.reject()
 
     use_preferences(monkeypatch, act)
@@ -880,7 +877,6 @@ def test_an_update_asks_about_unsaved_preferences(window, settings_file, tmp_pat
     assert window.settings.accent == accent
     if closes:
         assert load_settings(settings_file).accent == accent
-    window.updater.pending_setup = None
 
 
 def test_closing_with_unchanged_preferences_does_not_ask(window, monkeypatch):

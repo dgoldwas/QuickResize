@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Check for updates always answers in one window, the same as in WBTunes, instead of a notification: checking, up to date, a new version, or why it failed.
+- An update downloads while you keep working, also during a batch, and can be canceled. QuickResize then asks before closing to install it, once no batch is running.
+
 ## 2026.12.28.3 — 2026-12-28
 
 ### Fixed

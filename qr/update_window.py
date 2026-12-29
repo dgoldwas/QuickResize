@@ -1,0 +1,113 @@
+"""The window that reports about updates, the same in every Warm Butter app.
+
+It copies the "Update available" window of WBTunes: a normal title bar, a large heading,
+the text, and buttons at the bottom right. One open window goes from state to state.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent
+from PySide6.QtWidgets import QDialog, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+
+from .widgets import button, label
+
+MARGIN = 24
+TEXT_WIDTH = 456
+
+
+@dataclass(frozen=True)
+class Choice:
+    """A button. It closes the window first, unless `keep_open`."""
+
+    text: str
+    action: Callable[[], object] | None = None
+    primary: bool = False
+    keep_open: bool = False
+    tooltip: str = ""
+
+
+class UpdateWindow(QDialog):
+    def __init__(self, parent: QWidget | None):
+        super().__init__(parent)
+        self.setObjectName("UpdateWindow")
+        self.setModal(True)
+        layout = QVBoxLayout(self)
+        layout.setSizeConstraint(QVBoxLayout.SizeConstraint.SetFixedSize)
+        layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
+        layout.setSpacing(0)
+        self.heading = label(role="updateHeading", wrap=True)
+        self.body = label(role="updateBody", wrap=True)
+        for text in (self.heading, self.body):
+            text.setTextFormat(Qt.TextFormat.PlainText)
+            text.setFixedWidth(TEXT_WIDTH)
+        layout.addWidget(self.heading)
+        layout.addSpacing(12)
+        layout.addWidget(self.body)
+        layout.addSpacing(20)
+        self._footer = QHBoxLayout()
+        self._footer.setSpacing(8)
+        self._footer.addStretch(1)
+        layout.addLayout(self._footer)
+        self.buttons: dict[str, QPushButton] = {}
+
+    def show_state(self, title: str, heading: str, text: str, choices: tuple[Choice, ...]) -> None:
+        """Replace what the window says. The main button, or else the closing one, is last and gets the focus."""
+        self.setWindowTitle(title)
+        self.heading.setText(heading)
+        for old in self.buttons.values():
+            old.hide()
+            self._footer.removeWidget(old)
+            old.deleteLater()  # It may be the button being clicked.
+        self.buttons = {}
+        for choice in choices:
+            widget = button(choice.text, "primary" if choice.primary else None, tooltip=choice.tooltip)
+            widget.setAccessibleName(choice.text)
+            widget.setAutoDefault(True)  # Enter presses the focused button.
+            widget.clicked.connect(lambda _checked=False, choice=choice: self._choose(choice))
+            self._footer.addWidget(widget)
+            widget.show()  # Only a shown button can take the focus.
+            self.buttons[choice.text] = widget
+        widget.setDefault(True)
+        self.set_text(text)
+        widget.setFocus()
+        QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self, f"{heading}. {text}"))
+
+    def set_text(self, text: str) -> None:
+        self.body.setText(text)
+        self.setAccessibleDescription(f"{self.heading.text()}. {text}")
+        for widget in (self.heading, self.body):  # A layout only guesses the height of wrapped text.
+            widget.ensurePolished()
+            widget.setMinimumHeight(0)  # The answer is never less than this.
+            widget.setFixedHeight(widget.heightForWidth(TEXT_WIDTH))
+        if self.isVisible():
+            center = self.frameGeometry().center()
+            self.layout().activate()
+            self._center_on(center)
+
+    def _choose(self, choice: Choice) -> None:
+        if not choice.keep_open:
+            self.accept()
+        if choice.action is not None:
+            choice.action()
+
+    def bring_forward(self) -> None:
+        self.raise_()
+        self.activateWindow()
+
+    def showEvent(self, event: object) -> None:
+        super().showEvent(event)
+        if self.parentWidget() is not None and not event.spontaneous():
+            self._center_on(self.parentWidget().window().frameGeometry().center())
+
+    def _center_on(self, point: object) -> None:
+        place = self.frameGeometry()
+        place.moveCenter(point)
+        work = self.screen().availableGeometry()
+        self.move(
+            max(work.left(), min(place.left(), work.right() + 1 - place.width())),
+            max(work.top(), min(place.top(), work.bottom() + 1 - place.height())),
+        )

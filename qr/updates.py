@@ -137,11 +137,11 @@ def _context() -> ssl.SSLContext:
 
 def _describe(error: Exception) -> str:
     if isinstance(error, urllib.error.HTTPError):
-        if error.code == 403:
-            return "GitHub is limiting requests. Try again in an hour."
+        if error.code in (403, 429):
+            return f"GitHub is limiting how often this computer can ask. Try again in an hour, or see the releases at {RELEASES_URL}."
         return f"GitHub answered {error.code} {error.reason}."
     if isinstance(error, urllib.error.URLError):
-        return "No connection to GitHub."
+        return "GitHub couldn't be reached. Check the internet connection and try again."
     if isinstance(error, TimeoutError):
         return "GitHub did not answer in time."
     if isinstance(error, PermissionError) and error.strerror:
