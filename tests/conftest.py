@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# Always, whatever the shell says: no test window, sound or clipboard use may reach the real desktop.
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
 # A test that forgets the settings_file fixture still never reaches the real settings.
 os.environ["APPDATA"] = tempfile.mkdtemp(prefix="quickresize-tests-")
 

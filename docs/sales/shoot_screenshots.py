@@ -11,6 +11,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+import hidden_desktop
+
+hidden_desktop.rerun()  # the windows open on a desktop nobody sees
+
 os.environ["APPDATA"] = tempfile.mkdtemp(prefix="qr-shots-")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
