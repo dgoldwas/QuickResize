@@ -96,6 +96,7 @@ class MainWindow(QMainWindow):
     def __init__(self, settings: Settings | None = None):
         super().__init__()
         self.settings = settings or load_settings()
+        self._settings_read_failed = self.settings.read_failed  # Importing preferences must not re-enable saves.
         self.setWindowTitle(APP_NAME)
         self._chrome: frame.WindowChrome | None = None
         kind = Qt.WindowType
@@ -155,9 +156,16 @@ class MainWindow(QMainWindow):
 
         self.resize(1120, 760)
         self.placement = self._remember_place(self, "main")
+        if self._settings_read_failed:
+            self.notify(
+                "QuickResize couldn't read your settings, so it's using the standard settings. "
+                "Changes to settings and window positions won't be saved until you restart QuickResize.",
+                warning=True,
+            )
 
-    @staticmethod
-    def _remember_place(widget: QWidget, name: str) -> WindowPlacement:
+    def _remember_place(self, widget: QWidget, name: str) -> WindowPlacement:
+        if self._settings_read_failed:
+            return WindowPlacement(widget, lambda: None, lambda place: None)
         return WindowPlacement(widget, lambda: load_placement(name), lambda placement: save_later(save_placement, name, placement))
 
     # ---------------------------------------------------------------- construction
@@ -561,7 +569,8 @@ class MainWindow(QMainWindow):
 
     def save_now(self) -> None:
         self._save_timer.stop()
-        save_later(save_settings, self._collect_settings())
+        if not self._settings_read_failed:
+            save_later(save_settings, self._collect_settings())
 
     def _output_blocker(self) -> str:
         """Explain why a batch cannot start, so problems appear before pressing the button."""

@@ -220,3 +220,39 @@ def test_originals_are_never_the_file_being_replaced(tmp_path):
     options = ResizeOptions(20, 20, destination=None, replace=True)
     summary = run_batch(plan_jobs([(0, source, None)], options), options, threading.Event())
     assert summary.saved == 1 and source.read_bytes() == before
+
+
+def test_a_secondary_window_can_read_its_place_during_a_short_hold(settings_file):
+    save_placement("preferences", Placement(QRect(7, 40, 900, 700)))
+    with Hold(settings_file, NOTHING, 0.06):
+        assert load_placement("preferences").rect.x() == 7
+
+
+def test_failed_startup_read_cannot_replace_settings(settings_file, app, monkeypatch):
+    save_settings(Settings(quality=51, destination="C:/x"))
+    from qr.window import MainWindow
+
+    before = settings_file.read_bytes()
+    notices = []
+    notify = MainWindow.notify
+
+    def record(self, text, warning=False):
+        notices.append((text, warning))
+        notify(self, text, warning)
+
+    monkeypatch.setattr(MainWindow, "notify", record)
+    with Hold(settings_file, NOTHING):
+        win = MainWindow()
+    win.show()
+    win.settings = Settings()  # Importing fresh settings during this session must still leave the file alone.
+    win.save_now()
+    win.hide()
+    win.show()
+    app.processEvents()
+    assert any(toast.warning and toast.isVisible() for toast in win.toasts.toasts)
+    win.close()
+    win.deleteLater()
+    from qr.settings import finish_saving
+    finish_saving()
+    assert len(notices) == 1 and notices[0][1] and "restart" in notices[0][0]
+    assert settings_file.read_bytes() == before
