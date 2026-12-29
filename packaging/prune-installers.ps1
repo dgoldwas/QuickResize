@@ -1,6 +1,6 @@
 # Keeps only the newest build of each kind of install file listed below; the build scripts run it after a successful build.
 #   -WhatIf      preview what would be removed
-#   -JustBuilt   a file that is always kept, even when it is an older version being rebuilt
+#   -JustBuilt   a file just built: everything of its version is always kept, even when that is an older one
 # Only versioned names directly inside the listed folders count. Published GitHub releases are not touched.
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$JustBuilt)
@@ -10,7 +10,7 @@ $kinds = @(
     @{ Folder = 'dist'; Pattern = '^QuickResize-(?<v>\d+(?:\.\d+){2,3})-Setup\.exe$' }
     @{ Folder = 'dist'; Pattern = '^QuickResize-(?<v>\d+(?:\.\d+){2,3})-portable\.zip$' }
 )
-$justBuiltName = if ($JustBuilt) { Split-Path -Leaf $JustBuilt } else { '' }
+$justBuiltVersion = if ($JustBuilt -and (Split-Path -Leaf $JustBuilt) -match '^QuickResize-(?<v>\d+(?:\.\d+){2,3})-') { [version]$Matches['v'] }
 foreach ($kind in $kinds) {
     $folder = Get-Item -LiteralPath (Join-Path $root $kind.Folder) -Force -ErrorAction SilentlyContinue
     if (!$folder) { continue }
@@ -21,7 +21,7 @@ foreach ($kind in $kinds) {
         if ($match.Success) { [pscustomobject]@{ Item = $item; Version = [version]$match.Groups['v'].Value } }
     })
     foreach ($old in $builds | Sort-Object Version -Descending | Select-Object -Skip 1) {
-        if ($old.Item.Name -eq $justBuiltName) { continue }
+        if ($old.Version -eq $justBuiltVersion) { continue }
         if (!$PSCmdlet.ShouldProcess($old.Item.FullName, 'Remove old build')) { continue }
         # A file in use must not fail the build; the next run removes it.
         try {

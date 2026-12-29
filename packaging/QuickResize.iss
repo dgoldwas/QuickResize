@@ -51,6 +51,10 @@ Source: "{#PayloadRoot}\*"; DestDir: "{app}"; Excludes: "README.txt,settings.jso
 Name: "{autoprograms}\WarmButter\QuickResize"; Filename: "{app}\QuickResize.exe"
 Name: "{autodesktop}\QuickResize"; Filename: "{app}\QuickResize.exe"; Tasks: desktopicon
 
+[UninstallDelete]
+; Shared with other Warm Butter apps. Setup only removes a folder it created itself, and another app may have created this one.
+Type: dirifempty; Name: "{autoprograms}\WarmButter"
+
 [Tasks]
 Name: desktopicon; Description: "Create a desktop shortcut"; Flags: unchecked
 
