@@ -184,7 +184,7 @@ class GlassDialog(QDialog):
         widget.ensurePolished()
         widget.setFixedHeight(widget.heightForWidth(width))
 
-    def add_text(self, text: str) -> None:
+    def add_text(self, text: str, selectable: bool = False) -> None:
         paragraphs = "".join(
             f'<p style="margin:{0 if index == 0 else 10}px 0 0 0; line-height:20px">{html.escape(part).replace(chr(10), "<br>")}</p>'
             for index, part in enumerate(text.split("\n\n"))
@@ -192,6 +192,8 @@ class GlassDialog(QDialog):
         body = label(paragraphs, "dialogBody", wrap=True)
         body.setTextFormat(Qt.TextFormat.RichText)
         body.setAccessibleName(text)
+        if selectable:
+            body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self._fit(body, self.text_width)
         self.body.addWidget(body)
 
@@ -246,14 +248,14 @@ class GlassDialog(QDialog):
         painter.drawRoundedRect(card.adjusted(0.5, 0.5, -0.5, -0.5), 11.5, 11.5)
 
 
-def ask(parent: QWidget | None, title: str, text: str, choices: tuple[str, ...] = ("OK",), *, danger: bool = False, icon: str | None = None) -> str | None:
+def ask(parent: QWidget | None, title: str, text: str, choices: tuple[str, ...] = ("OK",), *, danger: bool = False, icon: str | None = None, selectable: bool = False) -> str | None:
     """Show a message and return the chosen button's text, or None when closed with Esc.
 
     Choices run from left to right, so the main one is last: ("Cancel", "OK").
     """
     dialog = GlassDialog(parent, title, icon=icon)
     if text:
-        dialog.add_text(text)
+        dialog.add_text(text, selectable)
     for choice in choices:
         kind = ("danger" if danger else "primary") if choice == choices[-1] else None
         dialog.add_button(choice, kind)

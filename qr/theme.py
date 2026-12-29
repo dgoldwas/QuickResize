@@ -333,6 +333,13 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: tran
 
 QToolTip {{ background: {MENU}; color: {TEXT}; border: 1px solid {MENU_BORDER}; border-radius: 8px; padding: 1px 3px; font-size: 12px; }}
 
+#HelpSide, #HelpPage {{ background: {PANEL}; border: 1px solid {BORDER}; border-radius: 10px; }}
+#HelpText {{ background: transparent; border: none; selection-background-color: {ACCENT}; selection-color: {ON_ACCENT}; }}
+#HelpTopics {{ background: transparent; border: none; font-size: 13px; }}
+#HelpTopics::item {{ border: none; border-radius: 7px; padding: 0 8px; color: {TEXT_BODY}; }}
+#HelpTopics::item:hover {{ background: {HOVER}; }}
+#HelpTopics::item:selected {{ background: {SELECTED}; color: {TEXT}; }}
+#HelpTopics::item:disabled {{ background: transparent; color: {MUTED}; padding-bottom: 5px; }}
 QDialog#GlassDialog {{ background: transparent; }}
 QDialog#Preferences, QDialog#UpdateWindow {{ background: {PANEL}; }}
 #PageScroll, #Page {{ background: transparent; border: none; }}

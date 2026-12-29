@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Help → QuickResize Help opens a searchable guide that works offline: getting started, every part of the app, questions, shortcuts, updates, and troubleshooting. The window remembers its place and size.
+- The Help menu has Frequently asked questions, Report a problem, What's new, QuickResize on GitHub, and Warm Butter Design website, the same as in the other Warm Butter apps. Report a problem opens a GitHub issue with the QuickResize version, Windows version, and processor type filled in, and sends nothing itself.
+- About shows Warm Butter Design, the copyright, and both web addresses.
+
+### Changed
+
+- F1 opens Help. Keyboard shortcuts stays in the Help menu, without a key of its own.
+
 ## 2026.12.28.4 — 2026-12-28
 
 ### Changed

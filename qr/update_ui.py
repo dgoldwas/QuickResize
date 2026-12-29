@@ -91,7 +91,7 @@ class UpdateController(QObject):
             action.setText(f"Update to {self.available.version}")
             action.setToolTip(f"{APP_NAME} {self.available.version} is available (you have {APP_VERSION}).")
         else:
-            action.setText("Check for updates")
+            action.setText("Check for Updates…")
             action.setToolTip(f"{APP_NAME} {APP_VERSION}: check for updates")
 
     def report_last_result(self) -> None:
@@ -101,7 +101,7 @@ class UpdateController(QObject):
             return
         if result.lower().startswith("failed"):
             detail = result.split(":", 1)[1].strip() if ":" in result else result
-            self.window.notify(f"The last update didn't install ({detail}). Try Help → Check for updates.", warning=True)
+            self.window.notify(f"The last update didn't install ({detail}). Try Help → Check for Updates…", warning=True)
         elif result.lower().startswith("installed"):
             self.window.notify(f"Updated to {APP_NAME} {APP_VERSION}.")
 

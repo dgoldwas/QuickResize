@@ -45,6 +45,7 @@ from .core import (
     summarize_add,
 )
 from .glass import ToastStack, ask
+from .help_window import HelpWindow
 from .pdf_picker import PdfPagePicker
 from .placement import WindowPlacement
 from .preferences import PreferencesDialog
@@ -139,6 +140,7 @@ class MainWindow(QMainWindow):
 
         self._look = (self.settings.theme_mode, self.settings.accent)  # What is on screen, which Preferences may be previewing.
         self.preferences: PreferencesDialog | None = None
+        self.help: HelpWindow | None = None
         self._set_color_scheme()
         self._build()
         self._apply_settings()
@@ -439,6 +441,24 @@ class MainWindow(QMainWindow):
         self.quality_slider.valueChanged.connect(self._on_setting_changed)
 
     # ---------------------------------------------------------------- settings
+
+    def show_help(self, anchor: str | bool = "") -> None:
+        """Open Help, or bring it forward, at the topic `anchor` names. A menu item passes its checked state."""
+        if self.help is None:
+            self.help = HelpWindow(self)
+            self._remember_place(self.help, "help")
+            self.help.finished.connect(self._help_closed)
+        if anchor:
+            self.help.show_topic(anchor)
+        self.help.bring_forward()
+
+    def _help_closed(self) -> None:
+        window, self.help = self.help, None
+        window.deleteLater()
+
+    def _close_help(self) -> None:
+        if self.help is not None:
+            self.help.close()
 
     def show_preferences(self) -> None:
         dialog = PreferencesDialog(self._collect_settings(), self)
@@ -1233,12 +1253,14 @@ class MainWindow(QMainWindow):
             if answer == "Yes":
                 self._close_after_run = True
                 self.cancel()
+                self._close_help()
                 self.hide()  # The window goes now; the process exits when the workers finish.
             return
         if not self._settle_preferences():
             event.ignore()
             return
         self.closed.emit()
+        self._close_help()
         self._waiting_timer.stop()
         self.save_now()
         self.is_scanning = False

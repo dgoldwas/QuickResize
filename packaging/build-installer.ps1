@@ -45,7 +45,7 @@ if ($Release) {
   $notes = @"
 QuickResize $version. See [CHANGELOG.md](https://github.com/dgoldwas/QuickResize/blob/$commit/CHANGELOG.md).
 
-- **QuickResize-$version-Setup.exe**: installs into Program Files and updates itself. Installed copies offer this release from Check for updates.
+- **QuickResize-$version-Setup.exe**: installs into Program Files and updates itself. Installed copies offer this release from Help > Check for Updates.
 - **QuickResize.exe**: one portable file, nothing to install.
 - **QuickResize-$version-portable.zip**: portable folder, starts faster.
 "@

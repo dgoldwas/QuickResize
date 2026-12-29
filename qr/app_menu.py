@@ -1,4 +1,4 @@
-"""File, Edit, and Help commands shared by the menu and keyboard."""
+"""File, Edit, and Help commands shared by the menu and keyboard. Help has the same items in every Warm Butter app."""
 
 from __future__ import annotations
 
@@ -9,8 +9,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QGridLayout, QMenu, QMenuBar
 
-from . import APP_NAME, APP_VERSION
-from .glass import GlassDialog, ask
+from . import APP_NAME, APP_VERSION, help_links, theme
+from .glass import GlassDialog
+from .help_content import FAQ
 from .widgets import label
 
 if TYPE_CHECKING:
@@ -42,9 +43,16 @@ class AppMenu(QMenuBar):
         self.preferences = self._command(edit, "&Preferences…", window.show_preferences, "Ctrl+,")
 
         help_menu = self.addMenu("&Help")
-        self._command(help_menu, "&Keyboard shortcuts", self.show_shortcuts, "F1")
+        self._command(help_menu, f"{APP_NAME} &Help", window.show_help, "F1")
+        self._command(help_menu, "&Frequently asked questions", lambda: window.show_help(FAQ))
+        self._command(help_menu, "&Keyboard shortcuts", self.show_shortcuts)
         help_menu.addSeparator()
-        self.update_action = help_menu.addAction("Check for updates")
+        self._command(help_menu, "&Report a problem…", lambda: help_links.report_problem(window))
+        self._command(help_menu, "&What's new", lambda: help_links.open_changelog(window))
+        self._command(help_menu, f"{APP_NAME} on &GitHub", lambda: help_links.open_repository(window))
+        self._command(help_menu, "Warm &Butter Design website", lambda: help_links.open_website(window))
+        help_menu.addSeparator()
+        self.update_action = help_menu.addAction("Check for Updates…")
         self._command(help_menu, "&About QuickResize", self.show_about)
 
     @staticmethod
@@ -73,6 +81,7 @@ class AppMenu(QMenuBar):
             ("Start or cancel resizing", "Ctrl+Enter"),
             ("Cancel resizing", "Esc"),
             ("Preferences", "Ctrl+,"),
+            (f"{APP_NAME} Help", "F1"),
         )
         for row, (name, keys) in enumerate(shortcuts):
             layout.addWidget(label(name, "dialogBody"), row, 0)
@@ -84,4 +93,22 @@ class AppMenu(QMenuBar):
             dialog.deleteLater()
 
     def show_about(self) -> None:
-        ask(self.main_window, f"{APP_NAME} {APP_VERSION}", "Batch image resizing and conversion for Windows.")
+        dialog = GlassDialog(self.main_window, f"About {APP_NAME}")
+        dialog.add_text(
+            f"{APP_NAME} {APP_VERSION}\nWarm Butter Design\n\n"
+            "Resizes and converts photos, camera RAW files, PDFs, and Photoshop documents, many at a time.\n\n"
+            "Copyright © 2026 Warm Butter Design."
+        )
+        pages = (help_links.WARM_BUTTER, help_links.REPOSITORY)
+        color = theme.colors.ACCENT_TEXT
+        links = label("<br>".join(f'<a style="color:{color}; text-decoration:none" href="{url}">{url}</a>' for url in pages), "dialogBody")
+        links.setTextFormat(Qt.TextFormat.RichText)
+        links.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse | Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
+        links.setAccessibleName("\n".join(pages))
+        links.linkActivated.connect(lambda url: help_links.open_page(dialog, url))
+        dialog.body.addWidget(links)
+        dialog.add_button("OK", "primary")
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()

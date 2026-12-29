@@ -217,7 +217,7 @@ def test_an_automatic_check_stays_quiet(window, source, status, version):  # noq
     wait(lambda: source.requests and not window.updater.checking, 10)
     pump()
     assert dialogs() == [] and window.toasts.toasts == []
-    assert window.menu.update_action.text() == (f"Update to {NEW}" if (status, version) == (200, NEW) else "Check for updates")
+    assert window.menu.update_action.text() == (f"Update to {NEW}" if (status, version) == (200, NEW) else "Check for Updates…")
 
 
 def test_a_check_joins_the_automatic_one_under_way(window, source):  # noqa: F811

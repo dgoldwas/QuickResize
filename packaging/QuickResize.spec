@@ -13,6 +13,7 @@ ROOT = os.path.dirname(SPECPATH)  # this file lives in packaging, one level belo
 
 datas = [
     (os.path.join(ROOT, "assets", "QuickResize.ico"), "assets"),
+    (os.path.join(ROOT, "docs", "HELP.md"), "docs"),
     (os.path.join(ROOT, "THIRD-PARTY-NOTICES.txt"), "."),
 ]
 binaries = []
