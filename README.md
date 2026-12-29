@@ -68,7 +68,7 @@ Press F1, or choose **Help → QuickResize Help**, for the full guide with searc
 
 ## Supported inputs
 
-JPG/JPEG, PNG, WEBP, TIFF, BMP, GIF, HEIC/HEIF, CRW, CR3, PDF, and PSD. Only the first picture of an animated GIF or a TIFF with several pages is used. PSB files can be added, but cannot be read yet; save them as PSD or TIFF first.
+JPG/JPEG, PNG, WEBP, TIFF, BMP, GIF, HEIC/HEIF, CRW, CR3, PDF, and PSD. Only the first picture of an animated GIF or a TIFF with several pages is used. PSD files need 8 bits per channel. Photoshop's PSB files are refused with a message, and the other files are still added; save them as PSD first, unless the picture has more than about 178 million pixels.
 
 ## Supported outputs
 

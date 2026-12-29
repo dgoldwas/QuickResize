@@ -287,11 +287,13 @@ QuickResize also remembers where its windows were, how large they were, and whet
 | HEIC, HEIF | Photos from iPhones and other phones |
 | CRW, CR3 | Canon camera RAW files. Other RAW files are not supported. |
 | PDF | You choose the pages. A PDF with a password can't be opened. |
-| PSD | Photoshop files, as one flat picture without layers |
+| PSD | Photoshop files with 8 bits per channel, as one flat picture without layers |
 
 New files can be JPG, PNG, WEBP, TIFF, or BMP.
 
-Photoshop's large PSB files can be added to the list, but this version can't read them. Save them as PSD or TIFF first.
+Photoshop's PSB files can't be opened. QuickResize says so when you add one, and adds the other files. In Photoshop, save the picture as PSD with 8 bits per channel, and add that file instead.
+
+Very large pictures, with more than about 178 million pixels, can't be opened either. That is about 13,000 × 13,000. Saving a larger PSB file as PSD doesn't help.
 
 ## Troubleshooting
 
@@ -301,7 +303,7 @@ Read the message above it. The width and height must be from 1 to 65500, and **O
 
 ### Some of my files were not added
 
-The line below the list says how many were skipped and why. See [Supported files](#supported-files). In a folder, files of other kinds are skipped without a message.
+The line below the list says how many were skipped and why. See [Supported files](#supported-files). In a folder, files of other kinds are skipped without a message, except PSB files.
 
 ### A row says Failed
 

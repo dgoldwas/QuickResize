@@ -12,6 +12,7 @@ import io
 import math
 import os
 import re
+import struct
 import threading
 import time
 from collections.abc import Callable, Iterable
@@ -26,8 +27,9 @@ from . import held
 
 IMAGE_EXTENSIONS = {
     ".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".bmp", ".gif",
-    ".heic", ".heif", ".crw", ".cr3", ".pdf", ".psd", ".psb",
+    ".heic", ".heif", ".crw", ".cr3", ".pdf", ".psd",
 }
+PSB_EXTENSION = ".psb"  # Photoshop's large format, which Pillow cannot read. Refused when added.
 RAW_EXTENSIONS = {".crw", ".cr3"}
 HEIF_EXTENSIONS = {".heic", ".heif"}
 FORMAT_INFO = {
@@ -40,9 +42,11 @@ FORMAT_INFO = {
 TYPE_LABELS = {
     ".jpg": "JPG", ".jpeg": "JPG", ".png": "PNG", ".webp": "WEBP", ".tif": "TIFF",
     ".tiff": "TIFF", ".bmp": "BMP", ".gif": "GIF", ".heic": "HEIC", ".heif": "HEIF",
-    ".crw": "CRW", ".cr3": "CR3", ".pdf": "PDF", ".psd": "PSD", ".psb": "PSB",
+    ".crw": "CRW", ".cr3": "CR3", ".pdf": "PDF", ".psd": "PSD",
 }
 MAX_DIMENSION = 65500  # The largest side JPEG and WEBP encoders can write in practice.
+PSD_MAX_SIDE = 30_000  # Photoshop's own limits for a PSD file.
+PSD_MAX_BYTES = 2 * 1024**3
 PDF_MAX_PIXELS = 100_000_000  # Keeps an oversized target from exhausting memory.
 
 ORIENTATION_TAG = 0x0112
@@ -168,11 +172,62 @@ class ScannedFile(NamedTuple):
     size: int
 
 
+class RefusedPsb(NamedTuple):
+    name: str
+    as_psd: str  # "yes", "8-bit" when only that kind of PSD opens, "large" when none does, or "" when unknown.
+
+
 @dataclass
 class ScanResult:
     files: list[ScannedFile] = field(default_factory=list)
     unsupported: int = 0
     decoder_skips: dict[str, int] = field(default_factory=dict)
+    psb: list[RefusedPsb] = field(default_factory=list)
+
+
+def _psb_as_psd(path: str) -> str:
+    """Whether this app could open the picture if Photoshop saved it as PSD, from the file's header."""
+    try:
+        size = os.stat(path).st_size
+        with open(path, "rb") as stream:
+            signature, _version, _channels, height, width, depth = struct.unpack(">4sH6xHIIH", stream.read(24))
+    except (OSError, struct.error):
+        return ""
+    if signature != b"8BPS":
+        return ""
+    # Pillow refuses pictures with more than twice this many pixels.
+    most_pixels = 2 * Image.MAX_IMAGE_PIXELS if Image.MAX_IMAGE_PIXELS else math.inf
+    if max(width, height) > PSD_MAX_SIDE or width * height > most_pixels or size >= PSD_MAX_BYTES:
+        return "large"
+    return "yes" if depth <= 8 else "8-bit"
+
+
+def describe_psb(refused: list[RefusedPsb]) -> str:
+    """One message for all the PSB files in a drop, with advice only where it works."""
+
+    def short(name: str) -> str:
+        return name if len(name) <= 40 else f"{name[:24]}…{name[-15:]}"  # A long word would not wrap.
+
+    count = len(refused)
+    names = [short(item.name) for item in refused]
+    kinds = [item.as_psd for item in refused]
+    if count == 1:
+        text = f"QuickResize cannot open PSB files, so {names[0]} was not added."
+        if kinds[0] == "large":
+            return f"{text} Saving it as PSD would not help, because the picture is too large."
+        if not kinds[0]:
+            return text
+        return f"{text} Save it as PSD{' with 8 bits per channel' if kinds[0] == '8-bit' else ''} in Photoshop, then add that file."
+    listed = f"{', '.join(names[:3])}, and {count - 3} more" if count > 3 else f"{', '.join(names[:-1])} and {names[-1]}"
+    text = f"QuickResize cannot open PSB files, so these {count} were not added: {listed}."
+    if set(kinds) & {"yes", "8-bit"}:
+        depth = " with 8 bits per channel" if "8-bit" in kinds else ""
+        text += f" Save them as PSD{depth} in Photoshop, then add those files."
+        if "large" in kinds:
+            text += f" That does not help for {kinds.count('large')} of them, because the picture is too large."
+    elif "large" in kinds:
+        text += " Saving them as PSD would not help, because the pictures are too large."
+    return text
 
 
 def collect_inputs(paths: Iterable[Path]) -> ScanResult:
@@ -180,7 +235,8 @@ def collect_inputs(paths: Iterable[Path]) -> ScanResult:
 
     Folders are walked recursively in natural order. Unsupported files inside a
     folder are ignored so sidecars do not flood the summary, while a file the user
-    chose directly still counts as unsupported.
+    chose directly still counts as unsupported. PSB files are always listed, because
+    people expect them to work like PSD.
     """
     result = ScanResult()
     seen: set[str] = set()
@@ -191,6 +247,9 @@ def collect_inputs(paths: Iterable[Path]) -> ScanResult:
             return
         seen.add(key)
         candidate = Path(os.path.abspath(path))
+        if candidate.suffix.lower() == PSB_EXTENSION:
+            result.psb.append(RefusedPsb(candidate.name, _psb_as_psd(path)))
+            return
         issue = decoder_issue(candidate)
         if issue:
             result.decoder_skips[issue] = result.decoder_skips.get(issue, 0) + 1
@@ -200,22 +259,23 @@ def collect_inputs(paths: Iterable[Path]) -> ScanResult:
         except OSError:
             result.unsupported += 1
 
+    known = IMAGE_EXTENSIONS | {PSB_EXTENSION}
     for path in paths:
         text = str(path)
         if os.path.isdir(text):
             for folder, subfolders, names in os.walk(text):
                 subfolders.sort(key=natural_key)
                 for name in sorted(names, key=natural_key):
-                    if os.path.splitext(name)[1].lower() in IMAGE_EXTENSIONS:
+                    if os.path.splitext(name)[1].lower() in known:
                         add(os.path.join(folder, name))
-        elif os.path.isfile(text) and os.path.splitext(text)[1].lower() in IMAGE_EXTENSIONS:
+        elif os.path.isfile(text) and os.path.splitext(text)[1].lower() in known:
             add(text)
         else:
             result.unsupported += 1
     return result
 
 
-def summarize_add(added: int, updated: int, duplicates: int, unsupported: int, decoder_skips: dict[str, int], cancelled: int) -> str:
+def summarize_add(added: int, updated: int, duplicates: int, unsupported: int, decoder_skips: dict[str, int], cancelled: int, psb: int = 0) -> str:
     parts: list[str] = []
     if added:
         parts.append(f"Added {added} file{'s' if added != 1 else ''}")
@@ -225,6 +285,8 @@ def summarize_add(added: int, updated: int, duplicates: int, unsupported: int, d
         parts.append(f"{duplicates} already in the list")
     if unsupported:
         parts.append(f"Skipped {unsupported} unsupported file{'s' if unsupported != 1 else ''}")
+    if psb:
+        parts.append(f"Skipped {psb} PSB file{'s' if psb != 1 else ''}")
     for reason, count in decoder_skips.items():
         parts.append(f"Skipped {count} — {reason}")
     if cancelled:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import struct
 import subprocess
 import sys
 import threading
@@ -629,3 +630,66 @@ def test_read_only_folder_loses_settings_without_hanging(portable):
         assert not (portable / "settings.json").exists()
     finally:
         subprocess.run(["icacls", str(portable), "/remove:d", user], capture_output=True, check=True)
+
+
+def psb(path, width=400, height=300, depth=8):
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(struct.pack(">4sH6xHIIHH", b"8BPS", 2, 3, height, width, depth, 3))
+    return path
+
+
+def test_psb_files_are_refused_and_the_rest_still_added(tmp_path):
+    direct = psb(tmp_path / "direct.PSB")
+    psb(tmp_path / "shoot" / "deep.psb")
+    (tmp_path / "shoot" / "a.jpg").write_bytes(b"x")
+    (tmp_path / "shoot" / "notes.txt").write_text("x")
+    result = core.collect_inputs([direct, tmp_path / "shoot", direct])
+    assert [item.path.name for item in result.files] == ["a.jpg"] and result.unsupported == 0
+    assert result.psb == [("direct.PSB", "yes"), ("deep.psb", "yes")]
+    assert ".psb" not in core.IMAGE_EXTENSIONS and "PSB" not in core.TYPE_LABELS.values()
+    assert core.summarize_add(1, 0, 0, 0, {}, 0, 2) == "Added 1 file · Skipped 2 PSB files"
+
+
+def test_psd_is_only_suggested_where_it_helps(tmp_path):
+    def verdict(**size):
+        return core.collect_inputs([psb(tmp_path / "x.psb", **size)]).psb[0].as_psd
+
+    assert verdict(width=13000, height=13000) == "yes" and verdict(depth=16) == "8-bit"
+    assert verdict(width=30001, height=10) == "large" and verdict(width=14000, height=14000) == "large"
+    (tmp_path / "x.psb").write_bytes(b"8BPS")
+    assert core.collect_inputs([tmp_path / "x.psb"]).psb[0].as_psd == ""
+    with (tmp_path / "big.psb").open("wb") as stream:
+        stream.write(psb(tmp_path / "x.psb").read_bytes())
+    real = os.stat
+    big = lambda path, *args, **kw: SimpleNamespace(st_size=2 * 1024**3) if str(path).endswith("big.psb") else real(path, *args, **kw)  # noqa: E731
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(core.os, "stat", big)
+        assert core._psb_as_psd(str(tmp_path / "big.psb")) == "large"
+
+
+def test_the_psd_limits_match_what_pillow_opens(tmp_path):
+    def header(width, height, depth):
+        path = tmp_path / "x.psd"
+        path.write_bytes(struct.pack(">4sH6xHIIHH", b"8BPS", 1, 3, height, width, depth, 3) + bytes(12) + bytes(2))
+        with Image.open(path) as image:
+            return image.size
+
+    assert header(400, 300, 8) == (400, 300)
+    with pytest.warns(Image.DecompressionBombWarning):
+        assert header(13000, 13000, 8) == (13000, 13000)
+    with pytest.raises(Image.DecompressionBombError):
+        header(14000, 14000, 8)
+    with pytest.raises(Exception):
+        header(400, 300, 16)
+
+
+def test_one_message_covers_every_psb_file():
+    refused = core.RefusedPsb
+    one = core.describe_psb([refused("Poster.psb", "yes")])
+    assert one == "QuickResize cannot open PSB files, so Poster.psb was not added. Save it as PSD in Photoshop, then add that file."
+    assert "with 8 bits per channel in Photoshop" in core.describe_psb([refused("a.psb", "8-bit")])
+    assert core.describe_psb([refused("a.psb", "large")]).endswith("would not help, because the picture is too large.")
+    assert core.describe_psb([refused("a.psb", "")]).endswith("was not added.")
+    many = core.describe_psb([refused(f"{n}.psb", "large" if n == 0 else "yes") for n in range(12)])
+    assert "these 12 were not added: 0.psb, 1.psb, 2.psb, and 9 more." in many and "does not help for 1 of them" in many
+    assert len(core.describe_psb([refused("x" * 200 + ".psb", "")])) < 120

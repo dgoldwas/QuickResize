@@ -1082,3 +1082,23 @@ def test_import_uses_the_save_folder_only_when_it_exists(preferences, tmp_path, 
     export_file(tmp_path, destination=str(there))
     preferences.import_file()
     assert preferences.settings.destination == str(there) and "stays the same" not in preferences.import_note.text()
+
+
+def test_psb_files_get_one_message_and_the_rest_are_added(window, tmp_path, monkeypatch):
+    folder = tmp_path / "s"
+    images(folder, 2)
+    for index in range(5):
+        (folder / f"big{index}.psb").write_bytes(b"8BPS")
+    window.open_paths([folder])  # What a drop on the icon and the command line use.
+    wait(lambda: not window.is_scanning)
+    assert names(window) == ["p0.png", "p1.png"]
+    (toast,) = window.toasts.toasts
+    assert toast.warning and "PSB" in toast.text and "big0.psb" in toast.text and "2 more" in toast.text
+    assert window.message_label.text() == "Added 2 files · Skipped 5 PSB files"
+    add(window, [folder / "big1.psb"])
+    assert "big1.psb was not added" in window.toasts.toasts[-1].text and len(names(window)) == 2
+
+    filters = []
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *args: filters.append(args[3]) or ([], ""))
+    window.choose_files()
+    assert "*.psd" in filters[0] and "psb" not in filters[0]

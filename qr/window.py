@@ -37,6 +37,7 @@ from .core import (
     close_pdf_cache,
     collect_inputs,
     describe_pdf_error,
+    describe_psb,
     format_bytes,
     path_key,
     pdf_page_count,
@@ -797,6 +798,8 @@ class MainWindow(QMainWindow):
     def _on_scanned(self, result: ScanResult) -> None:
         if not self.is_scanning:
             return
+        if result.psb:
+            self.notify(describe_psb(result.psb), warning=True)
         added = duplicates = 0
         pdfs = []
         offset = 0
@@ -843,7 +846,7 @@ class MainWindow(QMainWindow):
                         added += 1
                 close_pdf_cache()
             self.is_scanning = False
-            self._say(summarize_add(added, updated, duplicates, result.unsupported, result.decoder_skips, cancelled))
+            self._say(summarize_add(added, updated, duplicates, result.unsupported, result.decoder_skips, cancelled, len(result.psb)))
             self._refresh()
 
         add_chunk()

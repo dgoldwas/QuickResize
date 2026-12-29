@@ -10,6 +10,7 @@
 
 ### Changed
 
+- Photoshop's PSB files are refused as soon as you add them, with a message that names the file and says when saving it as PSD helps. They never worked: QuickResize added them and then failed. Other files added with them are still added.
 - F1 opens Help. Keyboard shortcuts stays in the Help menu, without a key of its own.
 
 ## 2026.12.28.4 — 2026-12-28
