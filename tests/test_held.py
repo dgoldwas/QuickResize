@@ -166,7 +166,7 @@ def test_settings_held_too_long_stay_as_they_were(settings_file):  # noqa: F811
 
 def test_settings_held_while_opening_are_still_read(settings_file):  # noqa: F811
     save_settings(Settings(quality=50, destination="C:/x"))
-    with Hold(settings_file, NOTHING, 0.10):
+    with Hold(settings_file, NOTHING, 0.25):
         assert load_settings().quality == 50
 
 
@@ -227,10 +227,32 @@ def test_a_secondary_window_can_read_its_place_during_a_short_hold(settings_file
     with Hold(settings_file, NOTHING, 0.06):
         assert load_placement("preferences").rect.x() == 7
 
-def test_failed_startup_read_cannot_replace_settings(settings_file):
+
+def test_failed_startup_read_cannot_replace_settings(settings_file, app, monkeypatch):
     save_settings(Settings(quality=51, destination="C:/x"))
-    # A hold beyond the UI retry budget must leave the original settings intact.
-    with Hold(settings_file, NOTHING, 0.25):
-        fallback = load_settings()
-    save_settings(fallback)
-    assert load_settings().quality == 51
+    from qr.window import MainWindow
+
+    before = settings_file.read_bytes()
+    notices = []
+    notify = MainWindow.notify
+
+    def record(self, text, warning=False):
+        notices.append((text, warning))
+        notify(self, text, warning)
+
+    monkeypatch.setattr(MainWindow, "notify", record)
+    with Hold(settings_file, NOTHING):
+        win = MainWindow()
+    win.show()
+    win.settings = Settings()  # Importing fresh settings during this session must still leave the file alone.
+    win.save_now()
+    win.hide()
+    win.show()
+    app.processEvents()
+    assert any(toast.warning and toast.isVisible() for toast in win.toasts.toasts)
+    win.close()
+    win.deleteLater()
+    from qr.settings import finish_saving
+    finish_saving()
+    assert len(notices) == 1 and notices[0][1] and "restart" in notices[0][0]
+    assert settings_file.read_bytes() == before

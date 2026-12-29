@@ -24,7 +24,8 @@ from .placement import Placement, from_json, from_qt_geometry, to_json
 from .updates import app_folder, is_installed
 
 
-LOAD_WAITS = (0.02, 0.04, 0.06, 0.06)  # Opening a window waits at most 180 ms for a busy file.
+LOAD_WAITS = (*held.WAITS, 0.5, 0.5, 0.5, 0.5)  # Wait longer at startup to avoid opening with defaults.
+PLACEMENT_WAITS = (0.02, 0.04, 0.06, 0.06)
 _writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="settings")
 
 
@@ -269,7 +270,7 @@ def save_settings(settings: Settings, path: Path | None = None) -> None:
 
 def load_placement(name: str) -> Placement | None:
     """Where the window called `name` was last, or None when unknown or damaged."""
-    raw = _load_raw(LOAD_WAITS)
+    raw = _load_raw(held.WAITS if name == "main" else PLACEMENT_WAITS)
     windows = raw.get("windows")
     saved = from_json(windows.get(name)) if isinstance(windows, dict) else None
     if saved is None and name == "main":
