@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 2026.12.28.2 — 2026-12-28
 
 ### Changed
 
 - The main window has the same top bar as Spreadshot and WBTunes in place of Windows' title bar: the icon and name, the first queued file and how many more there are, a gear that opens Preferences, and the window buttons, with the menus in a row below. The gear is extra; Preferences is still in the Edit menu.
 - A window place saved by an earlier version reopens with the same outline.
+- Uninstalling also removes the WarmButter folder in the Start menu when no other Warm Butter app uses it.
 
 ## 2026.12.28.1 — 2026-12-28
 
