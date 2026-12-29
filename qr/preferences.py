@@ -5,12 +5,12 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QButtonGroup, QDialog, QFileDialog, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtCore import QEventLoop, Qt, Signal
+from PySide6.QtWidgets import QApplication, QButtonGroup, QDialog, QFileDialog, QHBoxLayout, QVBoxLayout, QWidget
 
 from . import theme
 from .glass import SideTabs, Swatch, field_grid
-from .settings import Settings, export_settings, import_settings
+from .settings import Settings, export_settings, import_settings, save_later
 from .widgets import Segmented, button, label, repolish
 
 IMPORT_NOTE = "Adds only the saved sizes you don’t have. Nothing changes until you choose OK."
@@ -162,7 +162,10 @@ class PreferencesDialog(QDialog):
         if not name:
             return
         try:
-            export_settings(self.settings, Path(name))
+            saving = save_later(export_settings, self.settings, Path(name))
+            while not saving.done():  # Another program may hold the file being replaced for a moment.
+                QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents, 20)
+            saving.result()
         except OSError as exc:
             self._note(self.export_note, f"Could not export: {exc.strerror or exc}", "error")
             return

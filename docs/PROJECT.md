@@ -10,6 +10,7 @@ QuickResize provides a focused Windows workflow for reducing or converting many 
 - `qr/handoff.py` handles files dropped on the EXE or a shortcut, which Windows passes as arguments. It sends them with `WM_COPYDATA` to a window already open from the same EXE; otherwise the new process opens them itself. Starting the app without files still opens another window.
 - `qr/core.py` is the image pipeline: finding inputs, naming outputs, decoding, resizing, and saving. It has no UI dependency.
 - `qr/settings.py` reads and writes the settings: `settings.json` beside a portable EXE, or `%APPDATA%\QuickResize\settings.json` for an installed copy or from source. A copy counts as installed when Inno Setup's `unins000.exe` sits beside the EXE.
+- `qr/held.py` moves finished files into place and waits out another program's short hold on them. Everything that replaces a file goes through it. It blocks, so windows save settings with `settings.save_later`, on a background thread.
 - `qr/updates.py` asks GitHub for the latest release, downloads and verifies its `-Setup.exe`, and starts a hidden PowerShell helper that waits for the app to exit, runs setup through UAC, and reopens the app. `qr/update_ui.py` drives Check for updates in the Help menu. They use Python's `ssl` and `urllib`, so `ssl` must stay in the build.
 - `packaging/QuickResize.iss` is the Inno Setup script. It installs the portable folder build into Program Files. Never change its `AppId`.
 - `qr/window.py` is the main window, and owns the queue and batch state.

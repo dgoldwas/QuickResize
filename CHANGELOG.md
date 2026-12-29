@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Replacing an existing image no longer fails when a virus scanner or another program holds the file for a moment. If the file stays in use, the old one is kept, the message names it, and the rest of the list continues. Saving preferences and window places waits the same way.
+- Settings that another program was reading at that moment are no longer treated as empty.
+
 ## 2026.12.28.2 — 2026-12-28
 
 ### Changed

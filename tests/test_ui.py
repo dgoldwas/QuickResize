@@ -32,7 +32,8 @@ def app():
 def settings_file(tmp_path, monkeypatch):
     path = tmp_path / "appdata" / "settings.json"
     monkeypatch.setattr(settings_module, "settings_path", lambda: path)
-    return path
+    yield path
+    settings_module.finish_saving()  # A save still under way would land in the next test's file.
 
 
 @pytest.fixture

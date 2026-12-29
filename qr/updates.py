@@ -23,7 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import APP_NAME, APP_VERSION
+from . import APP_NAME, APP_VERSION, held
 
 REPOSITORY = "dgoldwas/QuickResize"
 RELEASES_URL = f"https://github.com/{REPOSITORY}/releases/latest"
@@ -144,6 +144,8 @@ def _describe(error: Exception) -> str:
         return "No connection to GitHub."
     if isinstance(error, TimeoutError):
         return "GitHub did not answer in time."
+    if isinstance(error, PermissionError) and error.strerror:
+        return f"{error.strerror}."
     return str(error) or type(error).__name__
 
 
@@ -184,12 +186,12 @@ def download(update: AvailableUpdate, progress: Callable[[float], None] | None =
         actual = digest.hexdigest()
         if update.sha256 and actual != update.sha256:
             raise UpdateError("The downloaded installer is damaged. Try again.")
-        os.replace(partial, target)
+        held.replace(partial, target)
     except UpdateError:
-        partial.unlink(missing_ok=True)
+        held.discard(partial)
         raise
     except (OSError, ValueError) as error:
-        partial.unlink(missing_ok=True)
+        held.discard(partial)
         raise UpdateError(_describe(error)) from error
     return target
 

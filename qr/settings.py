@@ -4,19 +4,37 @@ A portable copy keeps its settings beside the EXE, so they travel with it. An
 installed copy (Program Files is not writable) and a run from source use
 %APPDATA%/QuickResize instead. If a portable copy's folder is read-only, settings
 last for the session only.
+
+Saving can have to wait for another program to let go of the file, so the windows save
+through `save_later`, which does it in order on one background thread.
 """
 
 from __future__ import annotations
 
 import json
 import os
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import theme
+from . import held, theme
 from .core import FORMAT_INFO, MAX_DIMENSION
 from .placement import Placement, from_json, from_qt_geometry, to_json
 from .updates import app_folder, is_installed
+
+
+LOAD_WAITS = (*held.WAITS, 0.5, 0.5, 0.5, 0.5)  # Longer than for saving: opening with defaults would lose the saved values.
+_writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="settings")
+
+
+def save_later(save: Callable[..., None], *args: object) -> Future[None]:
+    return _writer.submit(save, *args)
+
+
+def finish_saving() -> None:
+    """Wait until everything given to save_later is on disk."""
+    _writer.submit(lambda: None).result()
 
 
 def portable_folder() -> Path | None:
@@ -139,13 +157,25 @@ def _presets(value: object) -> list[SizePreset]:
     return result
 
 
-def _read_raw(path: Path) -> dict[str, object]:
+def _read_raw(path: Path, waits: tuple[float, ...] = held.WAITS) -> dict[str, object]:
+    """The saved values, or nothing when there are none or they are damaged.
+
+    Raises OSError when the file is there but cannot be read, because saving over it
+    as if it were empty would drop everything else in it.
+    """
     try:
-        with path.open("r", encoding="utf-8") as handle:
-            data = json.load(handle)
-    except (OSError, ValueError):
+        data = json.loads(held.read_text(path, waits))
+    except (FileNotFoundError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def _load_raw(waits: tuple[float, ...], path: Path | None = None) -> dict[str, object]:
+    finish_saving()
+    try:
+        return _read_raw(path or settings_path(), waits)
+    except OSError:
+        return {}
 
 
 def _parse(raw: dict[str, object], base: Settings) -> Settings:
@@ -172,7 +202,7 @@ def _parse(raw: dict[str, object], base: Settings) -> Settings:
 
 
 def load_settings(path: Path | None = None) -> Settings:
-    raw = _read_raw(path or settings_path())
+    raw = _load_raw(LOAD_WAITS, path)
     if "theme" not in raw and raw.get("dark_mode") is False:
         raw["theme"] = "Light"
     return _parse(raw, Settings(destination=default_destination()))
@@ -190,16 +220,19 @@ def _write_json(target: Path, payload: dict[str, object]) -> None:
     try:
         with temporary.open("w", encoding="utf-8") as stream:
             json.dump(payload, stream, indent=2)
-        os.replace(temporary, target)
+        held.replace(temporary, target)
     except BaseException:
-        temporary.unlink(missing_ok=True)
+        held.discard(temporary)
         raise
 
 
 def save_settings(settings: Settings, path: Path | None = None) -> None:
     """Merge into the existing file, replacing it atomically. Failure is not fatal."""
     target = path or settings_path()
-    payload = _read_raw(target)
+    try:
+        payload = _read_raw(target)
+    except OSError:
+        return
     payload.update(
         format=settings.fmt,
         quality=settings.quality,
@@ -227,7 +260,7 @@ def save_settings(settings: Settings, path: Path | None = None) -> None:
 
 def load_placement(name: str) -> Placement | None:
     """Where the window called `name` was last, or None when unknown or damaged."""
-    raw = _read_raw(settings_path())
+    raw = _load_raw(held.WAITS if name == "main" else ())  # Other windows open while the app is in use.
     windows = raw.get("windows")
     saved = from_json(windows.get(name)) if isinstance(windows, dict) else None
     if saved is None and name == "main":
@@ -238,10 +271,10 @@ def load_placement(name: str) -> Placement | None:
 def save_placement(name: str, placement: Placement) -> None:
     """Remember one window's place, leaving everything else in the file alone. Failure is not fatal."""
     target = settings_path()
-    payload = _read_raw(target)
-    windows = payload.get("windows")
-    payload["windows"] = {**(windows if isinstance(windows, dict) else {}), name: to_json(placement)}
     try:
+        payload = _read_raw(target)
+        windows = payload.get("windows")
+        payload["windows"] = {**(windows if isinstance(windows, dict) else {}), name: to_json(placement)}
         _write_json(target, payload)
     except OSError:
         pass

@@ -7,6 +7,7 @@ more startup time than the rest of the application combined.
 
 from __future__ import annotations
 
+import errno
 import io
 import math
 import os
@@ -20,6 +21,8 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from PIL import Image, ImageCms, UnidentifiedImageError
+
+from . import held
 
 IMAGE_EXTENSIONS = {
     ".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".bmp", ".gif",
@@ -550,14 +553,14 @@ def save_image(image: Image.Image, output: Path, fmt: str, quality: int) -> int:
         options["icc_profile"] = profile
     temporary = output.with_name(f".{output.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     try:
-        prepared.save(temporary, format=FORMAT_INFO[fmt][0], **options)
-        size = temporary.stat().st_size
-        os.replace(temporary, output)
-    except BaseException:
         try:
-            temporary.unlink(missing_ok=True)
-        except OSError:
-            pass
+            prepared.save(temporary, format=FORMAT_INFO[fmt][0], **options)
+        except PermissionError as error:
+            raise PermissionError(errno.EACCES, f"You don't have permission to save in {output.parent}") from error
+        size = temporary.stat().st_size
+        held.replace(temporary, output)
+    except BaseException:
+        held.discard(temporary)
         raise
     return size
 

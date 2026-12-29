@@ -48,7 +48,7 @@ from .glass import ToastStack, ask
 from .pdf_picker import PdfPagePicker
 from .placement import WindowPlacement
 from .preferences import PreferencesDialog
-from .settings import Settings, load_placement, load_settings, save_placement, save_settings
+from .settings import Settings, load_placement, load_settings, save_later, save_placement, save_settings
 from .size_presets import PresetPicker
 from .thumbnails import ThumbnailService
 from .topbar import TopBar
@@ -155,7 +155,7 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def _remember_place(widget: QWidget, name: str) -> WindowPlacement:
-        return WindowPlacement(widget, lambda: load_placement(name), lambda placement: save_placement(name, placement))
+        return WindowPlacement(widget, lambda: load_placement(name), lambda placement: save_later(save_placement, name, placement))
 
     # ---------------------------------------------------------------- construction
 
@@ -540,7 +540,7 @@ class MainWindow(QMainWindow):
 
     def save_now(self) -> None:
         self._save_timer.stop()
-        save_settings(self._collect_settings())
+        save_later(save_settings, self._collect_settings())
 
     def _output_blocker(self) -> str:
         """Explain why a batch cannot start, so problems appear before pressing the button."""

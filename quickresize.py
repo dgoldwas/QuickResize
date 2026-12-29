@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QApplication
 from qr import APP_NAME, APP_VERSION, theme
 from qr.glass import FocusRing
 from qr.handoff import Receiver, paths_from_arguments, send_to_running
+from qr.settings import finish_saving
 from qr.window import MainWindow, asset_path
 
 
@@ -46,7 +47,9 @@ def main() -> int:
     receiver = Receiver(window.receive_paths)
     window.closed.connect(receiver.close)
     window.open_paths(paths)
-    return app.exec()
+    code = app.exec()
+    finish_saving()
+    return code
 
 
 if __name__ == "__main__":
