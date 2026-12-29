@@ -144,8 +144,8 @@ def _describe(error: Exception) -> str:
         return "GitHub couldn't be reached. Check the internet connection and try again."
     if isinstance(error, TimeoutError):
         return "GitHub did not answer in time."
-    if isinstance(error, PermissionError) and error.strerror:
-        return f"{error.strerror}."
+    if isinstance(error, OSError) and error.strerror:
+        return f"{error.strerror.rstrip('.')}."
     return str(error) or type(error).__name__
 
 

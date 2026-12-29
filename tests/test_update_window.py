@@ -10,9 +10,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QLabel
+from PySide6.QtWidgets import QApplication, QDialog
 
 from qr import APP_VERSION, updates
+from qr.update_ui import _with_advice
 from test_ui import app, pump, settings_file, wait, window  # noqa: F401
 
 NEW = "2099.01.01.1"
@@ -91,9 +92,8 @@ def dialogs():
 def shown():
     """The one open window's title, heading, text, and buttons from left to right with the accent one starred."""
     (dialog,) = dialogs()
-    heading, text = (item.text() for item in dialog.findChildren(QLabel) if item.isVisible())
     row = sorted(dialog.buttons.values(), key=lambda item: item.x())
-    return dialog.windowTitle(), heading, text, [item.text() + "*" * (item.property("kind") == "primary") for item in row]
+    return dialog.windowTitle(), dialog.heading.text(), dialog.body.text(), [item.text() + "*" * (item.property("kind") == "primary") for item in row]
 
 
 def ask(window):  # noqa: F811
@@ -190,14 +190,19 @@ def test_offline_says_why(window, source, monkeypatch):  # noqa: F811
 def test_checking_can_be_canceled_and_a_second_check_brings_the_window_forward(window, source, monkeypatch):  # noqa: F811
     source.go.clear()
     ask(window)
-    assert shown() == ("Check for Updates", "Checking for updates…", "Asking GitHub for the latest version.", ["Cancel"])
+    ask(window)
+    assert dialogs() == []  # Not for an answer that comes at once.
+    wait_for("Checking for updates…")
+    assert shown() == ("Check for Updates", "Checking for updates…", "", ["Cancel"])
+    assert dialogs()[0].progress.isVisible() and dialogs()[0].progress.maximum() == 0
     first, raised = dialogs()[0], []
     monkeypatch.setattr(type(first), "raise_", lambda self: raised.append(self))
     ask(window)
     assert dialogs() == [first] and raised == [first]
     click("Cancel")
     ask(window)  # Waits for the answer already on its way.
-    assert shown()[1] == "Checking for updates…" and len(source.requests) <= 1
+    wait_for("Checking for updates…")
+    assert len(source.requests) == 1
     click("Cancel")
     source.go.set()
     wait(lambda: window.updater.available is not None, 10)
@@ -227,17 +232,17 @@ def test_a_check_joins_the_automatic_one_under_way(window, source):  # noqa: F81
 
 def test_a_download_asks_before_closing(window, source, launched):  # noqa: F811
     ready(window, source)
-    assert shown() == ("Update ready", "The update is ready", f"QuickResize {NEW} is ready. Close QuickResize to install it and reopen?", ["No", "Yes*"])
-    click("No")
+    assert shown() == ("Update ready", "The update is ready", f"QuickResize will close, install {NEW} and reopen.", ["Later", "Install now*"])
+    click("Later")
     assert window.isVisible() and window.menu.update_action.text() == "Install update"
     ask(window)
-    click("Yes")
+    click("Install now")
     assert not window.isVisible() and dialogs() == []
     ((path, version),) = launched
     assert version == NEW and path.read_bytes() == SETUP
 
 
-def test_no_means_closing_later_does_not_install(window, source, launched):  # noqa: F811
+def test_later_means_closing_afterward_does_not_install(window, source, launched):  # noqa: F811
     ready(window, source)
     QTest.keyClick(dialogs()[0], Qt.Key.Key_Escape)
     window.close()
@@ -254,8 +259,9 @@ def test_a_download_shows_progress_and_can_be_canceled(window, source):  # noqa:
     assert window.menu.update_action.text().startswith("Downloading… ") and window.menu.update_action.isEnabled()
     ask(window)
     title, heading, text, buttons = shown()
-    assert (title, heading, buttons) == ("Check for Updates", "Downloading the update", ["Cancel download", "Close"])
-    assert text.startswith("QuickResize is already downloading an update (")
+    assert (title, heading, buttons) == ("Update available", "Downloading the update", ["Cancel download", "Close"])
+    assert text in ("22 MB of 52 MB. You can keep working.", "23 MB of 52 MB. You can keep working.", "26 MB of 52 MB. You can keep working.")
+    assert dialogs()[0].progress.isVisible() and 400 < dialogs()[0].progress.value() <= 500
     click("Cancel download")
     source.go.set()
     wait(lambda: not window.updater.downloading, 10)
@@ -275,7 +281,8 @@ def test_a_failed_download_says_why(window, source):  # noqa: F811
     assert window.toasts.toasts == [] and window.menu.update_action.text() == f"Update to {NEW}"
 
 
-def test_the_question_waits_for_a_batch(window, source):  # noqa: F811
+@pytest.mark.parametrize("later", [True, False])
+def test_the_question_waits_for_a_batch(window, source, later):  # noqa: F811
     window.updater._free_timer.setInterval(20)
     ask(window)
     wait_for("A new version is available")
@@ -286,12 +293,28 @@ def test_the_question_waits_for_a_batch(window, source):  # noqa: F811
         pump(100)
         assert dialogs() == []
         ask(window)
-        assert shown()[2:] == ("Finish or cancel the batch before updating QuickResize.", ["Close"])
-        click("Close")
+        assert shown()[2:] == (f"QuickResize will close, install {NEW} and reopen.\n\nFinish or cancel the batch first.", ["Later", "Install now*"])
+        assert not dialogs()[0].buttons["Install now"].isEnabled()
+        if later:
+            click("Later")
     finally:
         window.is_running = False
-    wait_for("The update is ready")
-    assert shown()[3] == ["No", "Yes*"]
+    wait(lambda: dialogs() and dialogs()[0].buttons["Install now"].isEnabled(), 10)
+    assert shown()[2] == f"QuickResize will close, install {NEW} and reopen."
+
+
+def test_a_check_answers_during_a_batch(window, source):  # noqa: F811
+    window.is_running = True
+    try:
+        ask(window)
+        wait_for("A new version is available")
+    finally:
+        window.is_running = False
+
+
+@pytest.mark.parametrize(("reason", "text"), [("GitHub answered 500 Error.", "GitHub answered 500 Error. Try again later."), ("The download is damaged. Try again.", "The download is damaged. Try again.")])
+def test_a_failure_always_says_what_to_do(reason, text):
+    assert _with_advice(reason) == text
 
 
 def test_an_installer_that_cannot_start_is_reported_in_the_window(window, source, monkeypatch):  # noqa: F811
@@ -299,7 +322,7 @@ def test_an_installer_that_cannot_start_is_reported_in_the_window(window, source
     monkeypatch.setattr(updates, "launch_installer_after_exit", lambda *_args: (_ for _ in ()).throw(OSError("No PowerShell")))
     ready(window, source)
     monkeypatch.setattr("qr.update_window.UpdateWindow.exec", lambda self: seen.append((self.windowTitle(), self.heading.text(), self.body.text())))
-    click("Yes")
+    click("Install now")
     ((title, heading, text),) = seen
-    assert (title, heading) == ("Update ready", "The update couldn't be started") and text.startswith("No PowerShell\n\nRun ")
+    assert (title, heading) == ("Update ready", "The update couldn't be started") and text.startswith("No PowerShell.\n\nTo install the update yourself, run ")
 

@@ -20,6 +20,12 @@ if TYPE_CHECKING:
 CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
 FIRST_CHECK_DELAY_MS = 5000
 FREE_CHECK_MS = 1000
+CHECKING_DELAY_MS = 500  # A quicker answer shows at once, without a flash of this window.
+
+
+def _with_advice(reason: str) -> str:
+    """Say what to do when the reason doesn't."""
+    return reason if "again" in reason else f"{reason} Try again later."
 
 
 class UpdateController(QObject):
@@ -42,11 +48,12 @@ class UpdateController(QObject):
         self.pending_setup: Path | None = None
         self.checking = False
         self.downloading = False
-        self._asked = False  # Someone is waiting for the check in the open window.
+        self._asked = False  # Someone is waiting for the check's answer.
         self._fraction = 0.0
         self._install_on_close = False
         self._cancel = threading.Event()
         self._waiting: Callable[[], None] | None = None
+        self._waits_for_batch = True
 
         self._checked.connect(self._on_checked)
         self._check_failed.connect(self._on_check_failed)
@@ -58,6 +65,10 @@ class UpdateController(QObject):
         self._free_timer = QTimer(self)
         self._free_timer.setInterval(FREE_CHECK_MS)
         self._free_timer.timeout.connect(self._show_waiting)
+        self._checking_timer = QTimer(self)
+        self._checking_timer.setSingleShot(True)
+        self._checking_timer.setInterval(CHECKING_DELAY_MS)
+        self._checking_timer.timeout.connect(lambda: self._report(self._show_checking, during_batch=True))
         self._timer = QTimer(self)
         self._timer.setInterval(CHECK_INTERVAL_MS)
         self._timer.timeout.connect(lambda: self.check(manual=False))
@@ -112,14 +123,14 @@ class UpdateController(QObject):
 
     # ---------------------------------------------------------------- the window
 
-    def _show(self, title: str, heading: str, text: str, *choices: Choice) -> None:
+    def _show(self, title: str, heading: str, text: str, *choices: Choice, progress: float | None = None) -> None:
         """Show a state in the open window, or in a new one."""
         self._asked = False
         self._stop_waiting()
         if self.dialog is None:
             self.dialog = UpdateWindow(self.window)
             self.dialog.finished.connect(self._closed)
-        self.dialog.show_state(title, heading, text, choices)
+        self.dialog.show_state(title, heading, text, choices, progress)
         self.dialog.show()
 
     def _closed(self) -> None:
@@ -127,28 +138,30 @@ class UpdateController(QObject):
         self._asked = False
         dialog.deleteLater()
 
-    def _report(self, show: Callable[[], None]) -> None:
-        """Tell how a download ended: at once in the open window, or else when nothing is in the way."""
+    def _report(self, show: Callable[[], None], during_batch: bool = False) -> None:
+        """Show news at once in the open window, or else when nothing is in the way."""
         if self.dialog is not None:
             show()
         else:
-            self._show_when_free(show)
+            self._show_when_free(show, during_batch)
 
-    def _show_when_free(self, show: Callable[[], None]) -> None:
-        """Show news that arrives by itself, but not on top of a batch, Preferences, or an open menu."""
+    def _show_when_free(self, show: Callable[[], None], during_batch: bool = False) -> None:
+        """Not on top of Preferences or an open menu, nor during a batch unless a person just asked."""
         self._waiting = show
+        self._waits_for_batch = not during_batch
         self._free_timer.start()
         self._show_waiting()
 
     def _show_waiting(self) -> None:
         window = self.window
-        busy = window.is_running or not window.isVisible() or window.isMinimized() or QApplication.activePopupWidget() is not None
+        busy = (window.is_running and self._waits_for_batch) or not window.isVisible() or window.isMinimized() or QApplication.activePopupWidget() is not None
         if self._waiting is not None and not busy and QApplication.activeModalWidget() in (None, self.dialog):
             self._waiting()
 
     def _stop_waiting(self) -> None:
         self._waiting = None
         self._free_timer.stop()
+        self._checking_timer.stop()
 
     def _release_notes(self, url: str = updates.RELEASES_URL) -> Choice:
         if not url.startswith("https://github.com/"):
@@ -181,8 +194,11 @@ class UpdateController(QObject):
             if self.dialog is not None:
                 self.dialog.bring_forward()
                 return
-            self._show("Check for Updates", "Checking for updates…", "Asking GitHub for the latest version.", Choice("Cancel"))
+            if self._asked:
+                return  # The window is about to open.
+            self._stop_waiting()
             self._asked = True
+            self._checking_timer.start()
         if self.checking:
             return  # Its answer goes to the window if one is waiting.
         self.checking = True
@@ -197,22 +213,31 @@ class UpdateController(QObject):
 
         self._run(work)
 
+    def _show_checking(self) -> None:
+        self._show("Check for Updates", "Checking for updates…", "", Choice("Cancel"), progress=-1)
+        self._asked = True
+
     def _on_checked(self, found: updates.AvailableUpdate | None) -> None:
         self.checking = False
         self.available = found
         self.show_state()
         if not self._asked:
             return
-        if found is None:
-            self._show("Check for Updates", f"{APP_NAME} is up to date", f"You have {APP_NAME} {APP_VERSION}.", self._release_notes(), Choice("Close"))
-        else:
-            self._show_available()
+        self._asked = False
+        self._checking_timer.stop()
+        self._report(self._show_up_to_date if found is None else self._show_available, during_batch=True)
+
+    def _show_up_to_date(self) -> None:
+        self._show("Check for Updates", f"{APP_NAME} is up to date", f"You have {APP_NAME} {APP_VERSION}.", self._release_notes(), Choice("Close"))
 
     def _on_check_failed(self, message: str) -> None:
         # Automatic checks fail quietly when offline and try again later.
         self.checking = False
         if self._asked:
-            self._show("Check for Updates", f"{APP_NAME} couldn't check for updates", message, Choice("Close"))
+            self._asked = False
+            self._checking_timer.stop()
+            text = _with_advice(message)
+            self._report(lambda: self._show("Check for Updates", f"{APP_NAME} couldn't check for updates", text, Choice("Close")), during_batch=True)
 
     # ---------------------------------------------------------------- downloading
 
@@ -252,10 +277,15 @@ class UpdateController(QObject):
         self._run(work)
 
     def _downloading_text(self) -> str:
-        return f"{APP_NAME} is already downloading an update ({self._fraction:.0%}). You can keep working. {APP_NAME} will ask before closing to install it."
+        total = self._chosen.size / 1048576
+        done = f"{total * self._fraction:.0f} MB of {total:.0f} MB" if total else f"{self._fraction:.0%} done"
+        return f"{done}. You can keep working."
 
     def _show_downloading(self) -> None:
-        self._show("Check for Updates", "Downloading the update", self._downloading_text(), Choice("Cancel download", self._cancel_download), Choice("Close"))
+        self._show(
+            "Update available", "Downloading the update", self._downloading_text(),
+            Choice("Cancel download", self._cancel_download), Choice("Close"), progress=self._fraction,
+        )
 
     def _cancel_download(self) -> None:
         if self.downloading:
@@ -267,13 +297,14 @@ class UpdateController(QObject):
         if self.downloading:
             self.show_state()
             if self.dialog is not None:
-                self.dialog.set_text(self._downloading_text())
+                self.dialog.set_text(self._downloading_text(), fraction)
 
     def _on_download_failed(self, message: str) -> None:
         self.downloading = False
         self.show_state()
         if not self._cancel.is_set():
-            self._report(lambda: self._show("Update available", "The update couldn't be downloaded", message, Choice("Close")))
+            text = _with_advice(message)
+            self._report(lambda: self._show("Update available", "The update couldn't be downloaded", text, Choice("Close")))
 
     def _on_downloaded(self, path: Path) -> None:
         self.downloading = False
@@ -287,17 +318,15 @@ class UpdateController(QObject):
     # ---------------------------------------------------------------- installing
 
     def _show_ready(self) -> None:
-        version = self._chosen.version
-        if self.window.is_running:
-            self._show("Update ready", "The update is ready", f"Finish or cancel the batch before updating {APP_NAME}.", Choice("Close"))
-            self._show_when_free(self._show_ready)
-            return
-        kept = "\n\nThe list of files is not kept." if self.window.entries else ""
-        self._show(
-            "Update ready", "The update is ready",
-            f"{APP_NAME} {version} is ready. Close {APP_NAME} to install it and reopen?{kept}",
-            Choice("No"), Choice("Yes", self._install, primary=True),
-        )
+        running = self.window.is_running
+        text = f"{APP_NAME} will close, install {self._chosen.version} and reopen."
+        if running:
+            text += "\n\nFinish or cancel the batch first."
+        elif self.window.entries:
+            text += "\n\nThe list of files is not kept."
+        self._show("Update ready", "The update is ready", text, Choice("Later"), Choice("Install now", self._install, primary=True, enabled=not running))
+        if running:
+            self._show_when_free(self._show_ready)  # Asks again, or allows it in the open window, once the batch is done.
 
     def _install(self) -> None:
         if self.window.is_running:
@@ -308,12 +337,12 @@ class UpdateController(QObject):
         self._install_on_close = self.window.close()
 
     def launch_pending(self) -> None:
-        """Called as the window closes: start the helper that installs the update, if the answer was Yes."""
+        """Called as the window closes: start the helper that installs the update, if the answer was Install now."""
         if not self._install_on_close or self.pending_setup is None:
             return
         try:
             updates.launch_installer_after_exit(self.pending_setup, self._chosen.version)
         except OSError as error:
             dialog = UpdateWindow(None)
-            dialog.show_state("Update ready", "The update couldn't be started", f"{error}\n\nRun {self.pending_setup} to install it.", (Choice("Close"),))
+            dialog.show_state("Update ready", "The update couldn't be started", f"{(error.strerror or str(error)).rstrip('.')}.\n\nTo install the update yourself, run {self.pending_setup}", (Choice("Close"),))
             dialog.exec()

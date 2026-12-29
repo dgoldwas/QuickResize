@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QDialog, QHBoxLayout, QProgressBar, QPushButton, QVBoxLayout, QWidget
 
 from .widgets import button, label
 
@@ -27,6 +27,7 @@ class Choice:
     action: Callable[[], object] | None = None
     primary: bool = False
     keep_open: bool = False
+    enabled: bool = True
     tooltip: str = ""
 
 
@@ -46,6 +47,14 @@ class UpdateWindow(QDialog):
             text.setFixedWidth(TEXT_WIDTH)
         layout.addWidget(self.heading)
         layout.addSpacing(12)
+        self.progress = QProgressBar()
+        self.progress.setTextVisible(False)
+        self.progress.setAccessibleName("Progress")
+        self._progress_row = QWidget()
+        row = QVBoxLayout(self._progress_row)
+        row.setContentsMargins(0, 6, 0, 8)
+        row.addWidget(self.progress)
+        layout.addWidget(self._progress_row)
         layout.addWidget(self.body)
         layout.addSpacing(20)
         self._footer = QHBoxLayout()
@@ -54,8 +63,11 @@ class UpdateWindow(QDialog):
         layout.addLayout(self._footer)
         self.buttons: dict[str, QPushButton] = {}
 
-    def show_state(self, title: str, heading: str, text: str, choices: tuple[Choice, ...]) -> None:
-        """Replace what the window says. The main button, or else the closing one, is last and gets the focus."""
+    def show_state(self, title: str, heading: str, text: str, choices: tuple[Choice, ...], progress: float | None = None) -> None:
+        """Replace what the window says. The main button, or else the closing one, is last and gets the focus.
+
+        `progress` shows a bar, from 0 to 1, or below 0 while the end is unknown.
+        """
         self.setWindowTitle(title)
         self.heading.setText(heading)
         for old in self.buttons.values():
@@ -67,17 +79,24 @@ class UpdateWindow(QDialog):
             widget = button(choice.text, "primary" if choice.primary else None, tooltip=choice.tooltip)
             widget.setAccessibleName(choice.text)
             widget.setAutoDefault(True)  # Enter presses the focused button.
+            widget.setEnabled(choice.enabled)
             widget.clicked.connect(lambda _checked=False, choice=choice: self._choose(choice))
             self._footer.addWidget(widget)
             widget.show()  # Only a shown button can take the focus.
             self.buttons[choice.text] = widget
-        widget.setDefault(True)
-        self.set_text(text)
-        widget.setFocus()
+        self.set_text(text, progress)
+        main = [widget for widget in self.buttons.values() if widget.isEnabled()][-1]
+        main.setDefault(True)
+        main.setFocus()
         QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self, f"{heading}. {text}"))
 
-    def set_text(self, text: str) -> None:
+    def set_text(self, text: str, progress: float | None = None) -> None:
         self.body.setText(text)
+        self.body.setVisible(bool(text))
+        self._progress_row.setVisible(progress is not None)
+        if progress is not None:
+            self.progress.setRange(0, 0 if progress < 0 else 1000)
+            self.progress.setValue(round(progress * 1000))
         self.setAccessibleDescription(f"{self.heading.text()}. {text}")
         for widget in (self.heading, self.body):  # A layout only guesses the height of wrapped text.
             widget.ensurePolished()
