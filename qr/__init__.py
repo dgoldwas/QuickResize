@@ -1,4 +1,4 @@
 """QuickResize application package."""
 
 APP_NAME = "QuickResize"
-APP_VERSION = "2026.12.28.4"
+APP_VERSION = "2026.12.29.1"
