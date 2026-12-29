@@ -19,8 +19,8 @@ from PySide6.QtCore import QRect
 from qr import updates
 from qr.core import ResizeOptions, plan_jobs, run_batch
 from qr.placement import Placement
-from qr.settings import Settings, export_settings, load_placement, load_settings, save_placement, save_settings
-from test_ui import app, settings_file, wait, window  # noqa: F401
+from qr.settings import Settings, export_settings, finish_saving, load_placement, load_settings, save_placement, save_settings
+from test_ui import app, pump, settings_file, wait, window  # noqa: F401
 
 READ, NOTHING = 1, 0  # What the other program lets others do meanwhile.
 
@@ -228,6 +228,29 @@ def test_a_secondary_window_can_read_its_place_during_a_short_hold(settings_file
         assert load_placement("preferences").rect.x() == 7
 
 
+def test_a_place_that_could_not_be_read_is_kept_until_the_window_is_moved(window, settings_file):  # noqa: F811
+    def saved():
+        finish_saving()
+        return json.loads(settings_file.read_text())["windows"]["help"]
+
+    save_placement("help", Placement(QRect(7, 40, 900, 700)))
+    before = saved()
+    with Hold(settings_file, NOTHING):
+        window.show_help()
+    pump(700)  # Longer than the pause before a place is saved.
+    assert saved() == before
+    window.help.close()
+    assert saved() == before
+
+    with Hold(settings_file, NOTHING):
+        window.show_help()
+    pump(700)
+    window.help.move(60, 90)
+    moved = window.help.geometry()
+    window.help.close()
+    assert (saved()["x"], saved()["y"]) == (moved.x(), moved.y())
+
+
 def test_failed_startup_read_cannot_replace_settings(settings_file, app, monkeypatch):
     save_settings(Settings(quality=51, destination="C:/x"))
     from qr.window import MainWindow
@@ -252,7 +275,6 @@ def test_failed_startup_read_cannot_replace_settings(settings_file, app, monkeyp
     assert any(toast.warning and toast.isVisible() for toast in win.toasts.toasts)
     win.close()
     win.deleteLater()
-    from qr.settings import finish_saving
     finish_saving()
     assert len(notices) == 1 and notices[0][1] and "restart" in notices[0][0]
     assert settings_file.read_bytes() == before

@@ -172,14 +172,6 @@ def _read_raw(path: Path, waits: tuple[float, ...] = held.WAITS) -> dict[str, ob
     return data if isinstance(data, dict) else {}
 
 
-def _load_raw(waits: tuple[float, ...], path: Path | None = None) -> dict[str, object]:
-    finish_saving()
-    try:
-        return _read_raw(path or settings_path(), waits)
-    except OSError:
-        return {}
-
-
 def _parse(raw: dict[str, object], base: Settings) -> Settings:
     """Build settings from saved values. A missing or damaged value keeps the base value."""
     fmt = raw.get("format")
@@ -269,8 +261,13 @@ def save_settings(settings: Settings, path: Path | None = None) -> None:
 
 
 def load_placement(name: str) -> Placement | None:
-    """Where the window called `name` was last, or None when unknown or damaged."""
-    raw = _load_raw(held.WAITS if name == "main" else PLACEMENT_WAITS)
+    """Where the window called `name` was last, or None when unknown or damaged.
+
+    Raises OSError when the file is there but cannot be read, so the window's default
+    place is not mistaken for a new one and saved over the last one.
+    """
+    finish_saving()
+    raw = _read_raw(settings_path(), held.WAITS if name == "main" else PLACEMENT_WAITS)
     windows = raw.get("windows")
     saved = from_json(windows.get(name)) if isinstance(windows, dict) else None
     if saved is None and name == "main":

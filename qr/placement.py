@@ -150,7 +150,8 @@ class WindowPlacement(QObject):
     """Restores a window's place, then saves it shortly after each move and when it closes.
 
     Create it once the window has its default size and before it is shown. `load` returns
-    the saved placement, if any, and `save` stores one.
+    the saved placement, if any, and `save` stores one. When `load` raises OSError, the
+    place the window opens in is not saved, only where it is moved to afterwards.
     """
 
     def __init__(self, window: QWidget, load: Callable[[], Placement | None], save: Callable[[Placement], None]):
@@ -165,7 +166,11 @@ class WindowPlacement(QObject):
         self._timer.setSingleShot(True)
         self._timer.setInterval(SAVE_DELAY_MS)
         self._timer.timeout.connect(self.save_now)
-        saved = load()
+        self._unread = False  # The saved place is still in the file, but could not be read.
+        try:
+            saved = load()
+        except OSError:
+            saved, self._unread = None, True
         if saved is not None:
             self._restore(saved)
         elif window.parentWidget() is None:  # A dialog with nothing saved is centered on its owner by Qt.
@@ -223,6 +228,8 @@ class WindowPlacement(QObject):
     def save_now(self) -> None:
         self._timer.stop()
         self._note()
+        if self._unread and self._latest is not None:
+            self._unread, self._saved = False, self._latest
         if self._latest is not None and self._latest != self._saved:
             self._saved = self._latest
             self._save(self._latest)
