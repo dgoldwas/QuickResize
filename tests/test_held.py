@@ -166,7 +166,7 @@ def test_settings_held_too_long_stay_as_they_were(settings_file):  # noqa: F811
 
 def test_settings_held_while_opening_are_still_read(settings_file):  # noqa: F811
     save_settings(Settings(quality=50, destination="C:/x"))
-    with Hold(settings_file, NOTHING, 0.25):
+    with Hold(settings_file, NOTHING, 0.10):
         assert load_settings().quality == 50
 
 
@@ -220,3 +220,17 @@ def test_originals_are_never_the_file_being_replaced(tmp_path):
     options = ResizeOptions(20, 20, destination=None, replace=True)
     summary = run_batch(plan_jobs([(0, source, None)], options), options, threading.Event())
     assert summary.saved == 1 and source.read_bytes() == before
+
+
+def test_a_secondary_window_can_read_its_place_during_a_short_hold(settings_file):
+    save_placement("preferences", Placement(QRect(7, 40, 900, 700)))
+    with Hold(settings_file, NOTHING, 0.06):
+        assert load_placement("preferences").rect.x() == 7
+
+def test_failed_startup_read_cannot_replace_settings(settings_file):
+    save_settings(Settings(quality=51, destination="C:/x"))
+    # A hold beyond the UI retry budget must leave the original settings intact.
+    with Hold(settings_file, NOTHING, 0.25):
+        fallback = load_settings()
+    save_settings(fallback)
+    assert load_settings().quality == 51

@@ -24,7 +24,7 @@ from .placement import Placement, from_json, from_qt_geometry, to_json
 from .updates import app_folder, is_installed
 
 
-LOAD_WAITS = (*held.WAITS, 0.5, 0.5, 0.5, 0.5)  # Longer than for saving: opening with defaults would lose the saved values.
+LOAD_WAITS = (0.02, 0.04, 0.06, 0.06)  # Opening a window waits at most 180 ms for a busy file.
 _writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="settings")
 
 
@@ -78,6 +78,7 @@ PRESET_NAME_LENGTH = 40
 
 @dataclass
 class Settings:
+    read_failed = False  # Session only. Never save defaults over an unreadable file.
     width: str = "1600"
     height: str = "1600"
     fmt: str = "JPG"
@@ -202,7 +203,13 @@ def _parse(raw: dict[str, object], base: Settings) -> Settings:
 
 
 def load_settings(path: Path | None = None) -> Settings:
-    raw = _load_raw(LOAD_WAITS, path)
+    finish_saving()
+    try:
+        raw = _read_raw(path or settings_path(), LOAD_WAITS)
+    except OSError:
+        fallback = Settings(destination=default_destination())
+        fallback.read_failed = True
+        return fallback
     if "theme" not in raw and raw.get("dark_mode") is False:
         raw["theme"] = "Light"
     return _parse(raw, Settings(destination=default_destination()))
@@ -228,6 +235,8 @@ def _write_json(target: Path, payload: dict[str, object]) -> None:
 
 def save_settings(settings: Settings, path: Path | None = None) -> None:
     """Merge into the existing file, replacing it atomically. Failure is not fatal."""
+    if settings.read_failed:
+        return
     target = path or settings_path()
     try:
         payload = _read_raw(target)
@@ -260,7 +269,7 @@ def save_settings(settings: Settings, path: Path | None = None) -> None:
 
 def load_placement(name: str) -> Placement | None:
     """Where the window called `name` was last, or None when unknown or damaged."""
-    raw = _load_raw(held.WAITS if name == "main" else ())  # Other windows open while the app is in use.
+    raw = _load_raw(LOAD_WAITS)
     windows = raw.get("windows")
     saved = from_json(windows.get(name)) if isinstance(windows, dict) else None
     if saved is None and name == "main":

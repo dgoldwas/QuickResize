@@ -561,7 +561,8 @@ class MainWindow(QMainWindow):
 
     def save_now(self) -> None:
         self._save_timer.stop()
-        save_later(save_settings, self._collect_settings())
+        if not self.settings.read_failed:
+            save_later(save_settings, self._collect_settings())
 
     def _output_blocker(self) -> str:
         """Explain why a batch cannot start, so problems appear before pressing the button."""
