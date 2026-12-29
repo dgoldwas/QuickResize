@@ -21,6 +21,8 @@ Invoke-Checked $python -m PyInstaller --noconfirm --clean --workpath build\folde
 
 $version = (Get-Content VERSION -Raw).Trim()
 $folder = "dist\QuickResize"
+$megabytes = (Get-ChildItem $folder -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
+if ($megabytes -gt 190) { throw "The app folder is $([math]::Round($megabytes)) MB, but was 162 MB in version 2026.12.28.2. Look for files a newer library brought in and leave them out in packaging\QuickResize.spec, or raise this limit." }
 Copy-Item packaging\README.txt, THIRD-PARTY-NOTICES.txt $folder
 $zip = "dist\QuickResize-$version-portable.zip"
 if (Test-Path $zip) { Remove-Item $zip }

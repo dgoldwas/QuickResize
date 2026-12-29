@@ -70,6 +70,17 @@ def keep_binary(entry):
     return True
 
 
+def keep_data(entry):
+    """Leave out Qt's translations and everything PyMuPDF ships beside its code.
+
+    PyInstaller's hooks collect all of PyMuPDF's data since pyinstaller-hooks-contrib
+    2026.11: page layout models, C++ headers, and import libraries. That nearly doubled
+    the download, and drawing pages uses none of it.
+    """
+    name = "/" + entry[0].replace("\\", "/").lower()
+    return "/translations/" not in name and not name.startswith("/pymupdf/")
+
+
 a = Analysis(
     [os.path.join(ROOT, "quickresize.py")],
     pathex=[ROOT],
@@ -81,7 +92,7 @@ a = Analysis(
     optimize=0,
 )
 a.binaries = [entry for entry in a.binaries if keep_binary(entry)]
-a.datas = [entry for entry in a.datas if "/translations/" not in entry[0].replace("\\", "/").lower()]
+a.datas = [entry for entry in a.datas if keep_data(entry)]
 pyz = PYZ(a.pure)
 
 options = dict(
