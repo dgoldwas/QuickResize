@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.28.1 — 2026-12-28
 
 ### Added
 
@@ -12,6 +12,7 @@
 - If an update is ready to install while Preferences has unsaved changes, QuickResize asks about them first.
 - Buttons, fields, sliders, tooltips, and dialogs match WBTunes. Buttons and sliders reached with the keyboard have an accent ring.
 - News about updates, and files that could not be opened, appear as notifications at the bottom right of the file list. Warnings stay until dismissed.
+- A PDF that cannot be opened now gets a reason in plain words: it needs a password, no longer exists, or may be damaged or not a PDF.
 
 ## 2026.12.24.1 — 2026-12-24
 
