@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026.12.29.2 — 2026-12-29
+
+### Fixed
+
+- QuickResize no longer forgets your settings or window places when another program, such as a virus scanner, briefly holds its settings file while you open the app or one of its windows. It waits and tries again.
+- If the file still can't be read when QuickResize opens, a message says so, and the standard settings are used without being saved over yours. Restart QuickResize to get yours back.
+- If only a window's place can't be read, that window opens in its standard place. The place it had is kept unless you move or resize the window.
+
 ## 2026.12.29.1 — 2026-12-29
 
 ### Added
