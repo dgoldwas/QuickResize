@@ -2,20 +2,25 @@
 
 Placements live under "windows" in settings.json, one per window. They are separate from
 the preferences, so canceling Preferences still remembers where that window was. All
-positions are Qt's display-scale independent units, measured without the title bar.
+positions are Qt's display-scale independent units, measured without the title bar
+Windows draws. The main window draws its own, so it has none.
 """
 
 from __future__ import annotations
 
+import ctypes
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QByteArray, QDataStream, QEvent, QIODevice, QObject, QPoint, QRect, Qt, QTimer
 from PySide6.QtGui import QGuiApplication, QScreen
 from PySide6.QtWidgets import QWidget
 
-TITLE_BAR = 32  # Kept on screen above a window, so it can always be dragged.
+from . import frame
+
+TITLE_BAR = 32  # Windows' own title bar, kept on screen above a window so it can always be dragged.
 SAVE_DELAY_MS = 500
+OLD_TITLE_BAR = 31  # What Windows drew above the main window in versions before it had its own top bar.
 LIMIT = 100_000
 
 
@@ -25,6 +30,7 @@ class Placement:
     maximized: bool = False
     screen: str = ""
     offset: QPoint | None = None  # From the monitor's corner, in case the monitors were rearranged.
+    own_title_bar: bool = False  # The rect includes a title bar the window draws itself.
 
 
 @dataclass(frozen=True)
@@ -60,7 +66,7 @@ def _same_monitor(name: str, connected: list[Monitor]) -> Monitor | None:
     return alike[0] if len(alike) == 1 and hardware.strip("|") else None
 
 
-def fit(placement: Placement, connected: list[Monitor]) -> tuple[QRect, Monitor]:
+def fit(placement: Placement, connected: list[Monitor], title_bar: int = TITLE_BAR) -> tuple[QRect, Monitor]:
     """Return where to open the window now, and on which monitor.
 
     A place that is still fully visible is used as it is. Otherwise the window is moved,
@@ -72,10 +78,10 @@ def fit(placement: Placement, connected: list[Monitor]) -> tuple[QRect, Monitor]
         rect.moveTopLeft(monitor.area.topLeft() + placement.offset)
     if monitor is None:
         monitor = max(connected, key=lambda item: _overlap(rect, item.work))  # The main one wins a tie.
-    framed = rect.adjusted(0, -TITLE_BAR, 0, 0)
+    framed = rect.adjusted(0, -title_bar, 0, 0)
     if sum(_overlap(framed, item.work) for item in connected) == framed.width() * framed.height():
         return rect, monitor
-    work = monitor.work.adjusted(0, TITLE_BAR, 0, 0)
+    work = monitor.work.adjusted(0, title_bar, 0, 0)
     rect.setSize(rect.size().boundedTo(work.size()))
     rect.moveLeft(max(work.left(), min(rect.left(), work.right() + 1 - rect.width())))
     rect.moveTop(max(work.top(), min(rect.top(), work.bottom() + 1 - rect.height())))
@@ -91,6 +97,7 @@ def to_json(placement: Placement) -> dict[str, object]:
         "x": rect.x(), "y": rect.y(), "width": rect.width(), "height": rect.height(),
         "maximized": placement.maximized, "screen": placement.screen,
         "screen_x": offset.x(), "screen_y": offset.y(),
+        **({"own_title_bar": True} if placement.own_title_bar else {}),
     }
 
 
@@ -108,7 +115,14 @@ def from_json(value: object) -> Placement | None:
         return None
     screen, screen_x, screen_y = value.get("screen"), number("screen_x"), number("screen_y")
     offset = QPoint(screen_x, screen_y) if screen_x is not None and screen_y is not None else None
-    return Placement(QRect(x, y, width, height), value.get("maximized") is True, screen if isinstance(screen, str) else "", offset)
+    return Placement(QRect(x, y, width, height), value.get("maximized") is True, screen if isinstance(screen, str) else "", offset, value.get("own_title_bar") is True)
+
+
+def with_title_bar(placement: Placement) -> Placement:
+    """Take in the title bar Windows used to draw, so the window reopens with the same outline."""
+    up = QPoint(0, -OLD_TITLE_BAR)
+    offset = placement.offset + up if placement.offset is not None else None
+    return replace(placement, rect=placement.rect.adjusted(0, -OLD_TITLE_BAR, 0, 0), offset=offset, own_title_bar=True)
 
 
 def from_qt_geometry(text: object) -> Placement | None:
@@ -142,7 +156,9 @@ class WindowPlacement(QObject):
     def __init__(self, window: QWidget, load: Callable[[], Placement | None], save: Callable[[Placement], None]):
         super().__init__(window)
         self._window = window
+        self._title_bar = 0 if window.windowFlags() & Qt.WindowType.FramelessWindowHint else TITLE_BAR
         self._save = save
+        self._normal: tuple[QRect, QPoint] | None = None  # The last place when not maximized, and its monitor's corner.
         self._latest: Placement | None = None
         self._saved: Placement | None = None
         self._timer = QTimer(self)
@@ -154,18 +170,21 @@ class WindowPlacement(QObject):
             self._restore(saved)
         elif window.parentWidget() is None:  # A dialog with nothing saved is centered on its owner by Qt.
             work = window.screen().availableGeometry()
-            size = window.size().boundedTo(work.adjusted(0, TITLE_BAR, 0, 0).size())
+            size = window.size().boundedTo(work.adjusted(0, self._title_bar, 0, 0).size())
             place = QRect(QPoint(), size)
-            place.moveCenter(work.center() + QPoint(0, TITLE_BAR // 2))
+            place.moveCenter(work.center() + QPoint(0, self._title_bar // 2))
             window.setGeometry(place)
         window.installEventFilter(self)
 
     def _restore(self, saved: Placement) -> None:
-        rect, monitor = fit(saved, monitors())
+        if not self._title_bar and not saved.own_title_bar:
+            saved = with_title_bar(saved)
+        rect, monitor = fit(saved, monitors(), self._title_bar)
         screen = next((item for item in QGuiApplication.screens() if _monitor(item).name == monitor.name), None)
         if screen is not None:
             self._window.setScreen(screen)
         self._window.setGeometry(rect)
+        self._normal = rect, monitor.area.topLeft()
         if saved.maximized:
             self._window.setWindowState(Qt.WindowState.WindowMaximized)
 
@@ -184,12 +203,22 @@ class WindowPlacement(QObject):
         window = self._window
         if window.isMinimized() or not window.isVisible():
             return  # The place before it was minimized still stands.
-        maximized = window.isMaximized() or window.isFullScreen()
-        rect = window.normalGeometry() if maximized else window.geometry()
-        if not rect.isValid():
-            return
         monitor = _monitor(window.screen())
-        self._latest = Placement(rect, maximized, monitor.name, rect.topLeft() - monitor.area.topLeft())
+        corner = monitor.area.topLeft()
+        maximized = window.isMaximized() or window.isFullScreen()
+        if not maximized:
+            if self._is_zoomed():
+                return  # Windows has maximized it, and Qt is about to say so.
+            self._normal = window.geometry(), corner
+        if self._normal is None:
+            return
+        # Not normalGeometry(): Qt makes it a little smaller each time for a window without Windows' title bar.
+        rect, old_corner = self._normal
+        rect = rect.translated(corner - old_corner)  # Maximized, it may have been sent to another monitor.
+        self._latest = Placement(rect, maximized, monitor.name, rect.topLeft() - corner, own_title_bar=not self._title_bar)
+
+    def _is_zoomed(self) -> bool:
+        return frame.supported() and bool(ctypes.windll.user32.IsZoomed(ctypes.c_void_p(int(self._window.winId()))))
 
     def save_now(self) -> None:
         self._timer.stop()

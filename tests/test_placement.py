@@ -8,7 +8,7 @@ import pytest
 from PySide6.QtCore import QPoint, QRect
 from PySide6.QtWidgets import QMainWindow
 
-from qr.placement import Monitor, Placement, fit, from_json, to_json
+from qr.placement import Monitor, Placement, fit, from_json, to_json, with_title_bar
 from qr.settings import Settings, load_placement, load_settings, save_placement, save_settings
 from qr.window import MainWindow
 from test_ui import app, pump, settings_file, use_preferences, wait, window  # noqa: F401
@@ -57,6 +57,18 @@ def test_a_new_display_scale_shrinks_the_window_to_its_monitor():
     scaled = Monitor(LEFT.name, QRect(-2560, -200, 1280, 720), QRect(-2560, -200, 1280, 680))
     rect, monitor = fit(saved, [MAIN, scaled])
     assert monitor is scaled and rect == QRect(-2560, -168, 1280, 648)
+
+
+def test_a_window_with_its_own_title_bar_can_touch_the_top():
+    saved = placed(100, 0, 900, 1040)
+    assert fit(saved, [MAIN], 0)[0] == saved.rect
+    assert fit(placed(100, -300, 900, 1400), [MAIN], 0)[0] == QRect(100, 0, 900, 1040)
+
+
+def test_a_place_saved_with_windows_title_bar_keeps_the_same_outline():
+    saved = with_title_bar(placed(-2400, -169, 1000, 700, LEFT, maximized=True))
+    assert saved == placed(-2400, -200, 1000, 731, LEFT, maximized=True, own_title_bar=True)
+    assert fit(saved, [MAIN, LEFT], 0) == (saved.rect, LEFT) and from_json(to_json(saved)) == saved
 
 
 def test_saved_form_round_trips_and_damage_is_ignored():
@@ -148,8 +160,11 @@ def test_a_place_saved_by_an_earlier_version_is_used(small, app, tmp_path, setti
     old.close()
     assert load_placement("main") == Placement(QRect(33, 77, 640, 580), maximized)
     opened = reopen(tmp_path)
-    assert opened.isMaximized() is maximized and (maximized or opened.geometry() == QRect(33, 77, 640, 580))
+    assert opened.isMaximized() is maximized and (maximized or opened.geometry() == QRect(33, 46, 640, 611))  # Grown up over the old title bar.
     opened.close()
+    again = reopen(tmp_path)  # And only once.
+    assert load_placement("main") == Placement(QRect(33, 46, 640, 611), maximized, load_placement("main").screen, QPoint(33, 46), True)
+    again.close()
 
 
 def test_preferences_remembers_its_place_even_when_canceled(window, settings_file, monkeypatch):  # noqa: F811

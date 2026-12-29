@@ -20,8 +20,7 @@ if TYPE_CHECKING:
 class AppMenu(QMenuBar):
     def __init__(self, window: MainWindow):
         super().__init__(window)
-        self.window = window
-        self.setNativeMenuBar(False)
+        self.main_window = window
         file = self.addMenu("&File")
         self.add_files = self._command(file, "Add &files…", window.choose_files, "Ctrl+O")
         self.add_folder = self._command(file, "Add f&older…", window.choose_folder, "Ctrl+Shift+O")
@@ -57,7 +56,7 @@ class AppMenu(QMenuBar):
         return action
 
     def show_shortcuts(self) -> None:
-        dialog = GlassDialog(self.window, "Keyboard shortcuts")
+        dialog = GlassDialog(self.main_window, "Keyboard shortcuts")
         layout = QGridLayout()
         dialog.body.addLayout(layout)
         layout.setVerticalSpacing(8)
@@ -85,4 +84,4 @@ class AppMenu(QMenuBar):
             dialog.deleteLater()
 
     def show_about(self) -> None:
-        ask(self.window, f"{APP_NAME} {APP_VERSION}", "Batch image resizing and conversion for Windows.")
+        ask(self.main_window, f"{APP_NAME} {APP_VERSION}", "Batch image resizing and conversion for Windows.")

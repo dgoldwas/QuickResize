@@ -75,11 +75,15 @@ class Colors:
     SCROLL: str
     SCROLL_HOVER: str
     ERROR_BORDER: str
+    # The top bar.
+    OPEN_NAME: str
+    MENU_BAR_HOVER: str
     DANGER_FILL: str = "#C4453B"
     ACCENT: str = ACCENTS[DEFAULT_ACCENT].dark
     ACCENT_TEXT: str = ACCENTS[DEFAULT_ACCENT].dark
     ON_ACCENT: str = "#1A1A1C"
     SELECTION_MARK: str = ACCENTS[DEFAULT_ACCENT].dark
+    WORDMARK_ACCENT: str = ACCENTS[DEFAULT_ACCENT].dark  # Its chip is dark in both themes.
 
 
 DARK = Colors(
@@ -91,7 +95,7 @@ DARK = Colors(
     HOVER="#0FFFFFFF", SELECTED="#17FFFFFF", TRACK="#24FFFFFF", SEGMENT="#0FFFFFFF", SEGMENT_ON="#21FFFFFF",
     FIELD="#0FFFFFFF", FIELD_FOCUS="#17FFFFFF", FIELD_BORDER="#17FFFFFF", BORDER_HOVER="#47FFFFFF", DIVIDER="#12FFFFFF",
     DIALOG_BORDER="#1AFFFFFF", TOAST="#343439", TOAST_BORDER="#24FFFFFF", SCROLL="#33FFFFFF", SCROLL_HOVER="#59FFFFFF",
-    ERROR_BORDER="#E5645A",
+    ERROR_BORDER="#E5645A", OPEN_NAME="#9A9AA2", MENU_BAR_HOVER="#1CFFFFFF",
 )
 LIGHT = Colors(
     BG="#F0F0F3", PANEL="#FAFAFB", SURFACE="#FCFCFD", SURFACE_HOVER="#E9E9ED",
@@ -102,7 +106,7 @@ LIGHT = Colors(
     HOVER="#0D000000", SELECTED="#12000000", TRACK="#1F000000", SEGMENT="#0D000000", SEGMENT_ON="#FFFFFF",
     FIELD="#FFFFFF", FIELD_FOCUS="#FFFFFF", FIELD_BORDER="#1F000000", BORDER_HOVER="#4D000000", DIVIDER="#12000000",
     DIALOG_BORDER="#17000000", TOAST="#FFFFFF", TOAST_BORDER="#1F000000", SCROLL="#33000000", SCROLL_HOVER="#59000000",
-    ERROR_BORDER="#D93025",
+    ERROR_BORDER="#D93025", OPEN_NAME="#6B6B73", MENU_BAR_HOVER="#12000000",
 )
 colors = DARK
 
@@ -140,7 +144,7 @@ def apply(dark: bool, name: str) -> None:
     # Prefer the suite's near-black when it provides enough contrast.
     if _contrast("#1A1A1C", fill) >= 4.5:
         on_fill = "#1A1A1C"
-    selected = replace(base, ACCENT=fill, ACCENT_TEXT=ink, ON_ACCENT=on_fill, SELECTION_MARK=ink if dark else base.TEXT)
+    selected = replace(base, ACCENT=fill, ACCENT_TEXT=ink, ON_ACCENT=on_fill, SELECTION_MARK=ink if dark else base.TEXT, WORDMARK_ACCENT=tint.dark)
     app = QApplication.instance()
     if colors == selected and app.styleSheet():
         return
@@ -159,7 +163,7 @@ def apply(dark: bool, name: str) -> None:
     for key in (role.WindowText, role.Text, role.ButtonText):
         palette.setColor(QPalette.ColorGroup.Disabled, key, QColor(colors.FAINT))
     QApplication.setPalette(palette)
-    app.setStyleSheet((_CONTROLS + _APP).format_map({
+    app.setStyleSheet((_CONTROLS + _TOP_BAR + _APP).format_map({
         **vars(colors),
         "ACCENT_HOVER": with_alpha(colors.ACCENT, 230).name(QColor.NameFormat.HexArgb),
         "ACCENT_PRESSED": with_alpha(colors.ACCENT, 194).name(QColor.NameFormat.HexArgb),
@@ -334,6 +338,25 @@ QDialog#Preferences {{ background: {PANEL}; }}
 #Toast QLabel {{ font-size: 13px; }}
 """
 
+# The two-row top bar in topbar.py, shared with Spreadshot and WBTunes.
+_TOP_BAR = """
+#TopBar {{ background: {PANEL}; }}
+#Wordmark {{ background: rgba(13, 15, 19, 184); color: #F2F4F8; border-radius: 6px; padding: 1px 8px 2px 8px; font-size: 13px; }}
+QLabel[role="openName"] {{ color: {OPEN_NAME}; font-size: 13px; padding-bottom: 2px; }}
+QPushButton[kind="gear"], QPushButton[kind="caption"], QPushButton[kind="close"] {{
+    background: transparent; color: {TEXT}; border: none; padding: 0; font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+}}
+QPushButton[kind="gear"] {{ border-radius: 8px; font-size: 14px; min-width: 36px; max-width: 36px; min-height: 32px; max-height: 32px; }}
+QPushButton[kind="caption"], QPushButton[kind="close"] {{ border-radius: 0; font-size: 10px; min-width: 46px; max-width: 46px; min-height: 40px; max-height: 40px; }}
+QPushButton[kind="gear"]:hover, QPushButton[kind="caption"]:hover, QPushButton[kind="caption"][hover="true"] {{ background: {QUIET_HOVER}; }}
+QPushButton[kind="gear"]:pressed, QPushButton[kind="caption"]:pressed, QPushButton[kind="caption"][hover="pressed"] {{ background: {QUIET_PRESSED}; }}
+QPushButton[kind="close"]:hover {{ background: #C42B1C; color: #FFFFFF; }}
+QPushButton[kind="close"]:pressed {{ background: #A32A1E; color: #FFFFFF; }}
+QMenuBar {{ background: transparent; border: none; padding: 0; spacing: 2px; font-size: 13px; }}
+QMenuBar::item {{ background: transparent; padding: 4px 9px; border-radius: 7px; color: {TEXT_BODY}; }}
+QMenuBar::item:selected, QMenuBar::item:pressed {{ background: {MENU_BAR_HOVER}; color: {TEXT}; }}
+"""
+
 # QuickResize's own panels and compact controls.
 _APP = """
 QMainWindow, QDialog, #Workspace {{ background: {BG}; }}
@@ -377,9 +400,6 @@ QPushButton[kind="rowSave"]:disabled {{ background: {QUIET}; }}
 
 QListWidget {{ background: transparent; border: none; }}
 
-QMenuBar {{ background: {PANEL}; border-bottom: 1px solid {BORDER}; padding: 3px 10px; }}
-QMenuBar::item {{ background: transparent; padding: 5px 10px; border-radius: 5px; }}
-QMenuBar::item:selected, QMenuBar::item:pressed {{ background: {ACCENT}; color: {ON_ACCENT}; }}
 QMenu {{ background: {MENU}; color: {TEXT}; border: 1px solid {MENU_BORDER}; padding: 5px; }}
 QMenu::item {{ padding: 6px 24px 6px 10px; border-radius: 5px; }}
 QMenu::item:selected {{ background: {ACCENT}; color: {ON_ACCENT}; }}

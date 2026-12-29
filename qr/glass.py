@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QMenuBar,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -52,7 +53,7 @@ class _RingOverlay(QWidget):
 
 
 class FocusRing(QObject):
-    """A 2 px accent ring just outside the button or slider reached with the keyboard.
+    """A 2 px accent ring just outside the button, slider, or menu bar item reached with the keyboard.
 
     Create one per application. Fields and dropdowns show focus on their own border, and
     a widget can opt out with the property focusRing = False.
@@ -69,6 +70,8 @@ class FocusRing(QObject):
         app.focusChanged.connect(self._focus_changed)
 
     def _wants_ring(self, widget: QWidget | None) -> bool:
+        if isinstance(widget, QMenuBar):
+            return True  # Only the keyboard moves focus there.
         return (
             isinstance(widget, (QPushButton, QSlider))
             and widget.property("focusRing") is not False
@@ -81,6 +84,8 @@ class FocusRing(QObject):
         for widget in self._watched:
             if isValid(widget):
                 widget.removeEventFilter(self)
+                if isinstance(widget, QMenuBar):
+                    widget.hovered.disconnect(self._place)
         self._watched = []
         if self._overlay is not None and isValid(self._overlay):
             self._overlay.hide()
@@ -95,6 +100,8 @@ class FocusRing(QObject):
             widget.installEventFilter(self)
             self._watched.append(widget)
             widget = None if widget is window else widget.parentWidget()
+        if isinstance(new, QMenuBar):
+            new.hovered.connect(self._place)  # The arrow keys move between its items without moving the focus.
         self._place()
 
     def eventFilter(self, _watched: QObject, event: QEvent) -> bool:
@@ -107,7 +114,9 @@ class FocusRing(QObject):
         if target is None or overlay is None or not isValid(target) or not isValid(overlay):
             return
         window = target.window()
-        area = QRect(target.mapTo(window, target.rect().topLeft()), target.size()).adjusted(-2, -2, 2, 2)
+        item = target.activeAction() if isinstance(target, QMenuBar) else None
+        part = target.actionGeometry(item) if item is not None else target.rect()
+        area = QRect(target.mapTo(window, part.topLeft()), part.size()).adjusted(-2, -2, 2, 2)
         shown = window.rect()
         parent = target.parentWidget()
         while parent is not None and parent is not window:

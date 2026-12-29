@@ -37,7 +37,7 @@ Because the app is not code-signed, Windows may warn about an unrecognized app t
 - Originals are never overwritten, and an interrupted save never damages an existing file.
 - Color profiles are kept, so wide-gamut photos such as iPhone HEIC keep their color.
 - Size, format, quality, destination, and window size are remembered between sessions.
-- **Edit → Preferences** sets the theme and accent. Choices preview at once; **OK** keeps them and **Cancel** puts everything back. System follows Windows' app mode. The default is Dark with Butter, and the other accents are Graphite, Sky, Mint, Rose, Violet, and Coral.
+- **Edit → Preferences**, or the gear at the top right, sets the theme and accent. Choices preview at once; **OK** keeps them and **Cancel** puts everything back. System follows Windows' app mode. The default is Dark with Butter, and the other accents are Graphite, Sky, Mint, Rose, Violet, and Coral.
 - **Edit → Preferences → Back up** has **Export**, which saves your preferences and saved sizes to a file right away, and **Import**, which loads them on another PC when you choose OK. Importing adds only the sizes you don't already have, and uses the saved folder only if it exists on that PC.
 - PDF page picker with thumbnails. Pages start unselected. Click to toggle, Shift+click for a run, or enter a range. Each chosen page is its own row in the queue, so one page can be removed without redoing the others. Pages can be changed later from the list.
 - HEIC/HEIF through `pillow-heif`, Canon CRW/CR3 through `rawpy` and LibRaw, and PSD/PSB as a flattened composite.

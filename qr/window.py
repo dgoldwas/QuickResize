@@ -7,8 +7,8 @@ import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QCloseEvent, QDragEnterEvent, QDropEvent, QKeySequence, QResizeEvent, QShortcut
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QCloseEvent, QDragEnterEvent, QDropEvent, QIcon, QKeySequence, QResizeEvent, QShortcut, QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import APP_NAME, theme
+from . import APP_NAME, frame, theme
 from .app_menu import AppMenu
 from .core import (
     IMAGE_EXTENSIONS,
@@ -51,6 +51,7 @@ from .preferences import PreferencesDialog
 from .settings import Settings, load_placement, load_settings, save_placement, save_settings
 from .size_presets import PresetPicker
 from .thumbnails import ThumbnailService
+from .topbar import TopBar
 from .update_ui import UpdateController
 from .widgets import (
     DropOverlay,
@@ -94,11 +95,15 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.settings = settings or load_settings()
         self.setWindowTitle(APP_NAME)
+        self._chrome: frame.WindowChrome | None = None
+        kind = Qt.WindowType
+        self.setWindowFlags(kind.Window | kind.FramelessWindowHint | kind.WindowMinMaxButtonsHint | kind.WindowSystemMenuHint)
         self.setAcceptDrops(True)
         self.setMinimumSize(860, 600)
 
         self.entries: dict[int, QueueEntry] = {}
         self._next_id = 1
+        self._file_count = 0
         self._undo: tuple[list[int], dict[int, QueueEntry]] | None = None
         self.is_running = False
         self.is_scanning = False
@@ -156,7 +161,9 @@ class MainWindow(QMainWindow):
 
     def _build(self) -> None:
         self.menu = AppMenu(self)
-        self.setMenuBar(self.menu)
+        self.top_bar = TopBar(("Quick", "Resize"), QIcon(str(asset_path("QuickResize.ico"))), self.menu)
+        self.top_bar.preferences_clicked.connect(self.show_preferences)
+        self.setMenuWidget(self.top_bar)
         root = QWidget()
         root.setObjectName("Workspace")
         root.setFocusPolicy(Qt.FocusPolicy.ClickFocus)  # Clicking empty space leaves a text field.
@@ -492,6 +499,7 @@ class MainWindow(QMainWindow):
         mode, accent = self._look
         scheme = QApplication.styleHints().colorScheme()
         theme.apply(mode == "Dark" or (mode == "System" and scheme != Qt.ColorScheme.Light), accent)
+        self._color_frame()
 
     def _on_setting_changed(self, *_args: object) -> None:
         self._refresh()
@@ -590,6 +598,7 @@ class MainWindow(QMainWindow):
         if pages:
             label_text += f"  \N{MIDDLE DOT}  {pages} PDF page{'s' if pages != 1 else ''}"
         self.count_label.setText(label_text)
+        self._file_count = files
         self.total_label.setText(format_bytes(total) if total else "")
         self._sync_selection()
 
@@ -631,6 +640,9 @@ class MainWindow(QMainWindow):
         return f"Saves as {self.format_choice.value()}, up to {box[0]} \u00d7 {box[1]} pixels"
 
     def _sync_selection(self) -> None:
+        first = self.file_list.entry_at(0)  # Moving rows also ends up here, as the selection moves with them.
+        more = f" and {self._file_count - 1} more" if self._file_count > 1 else ""
+        self.top_bar.set_open_name(first.path.name + more if first is not None else "")
         rows = self.file_list.selected_rows()
         has = bool(rows) and not (self.is_running or self.is_scanning)
         for control in (self.up_button, self.down_button, self.remove_button):
@@ -1182,6 +1194,31 @@ class MainWindow(QMainWindow):
                 work.append((entry, list(entry.failed_pages) if entry.is_pdf else None))
         if work:
             self.start(work, protected_sources=tuple(entry.path for entry in entries))
+
+    # ---------------------------------------------------------------- window frame
+
+    def _color_frame(self) -> None:
+        if self._chrome is not None:
+            self._chrome.recolor(theme.is_dark(), theme.colors.BORDER)
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if self._chrome is None and frame.supported():
+            self._chrome = frame.WindowChrome(self, self.top_bar.title_row, self.top_bar.maximize)
+            self._chrome.install()
+            self._color_frame()
+
+    def nativeEvent(self, event_type: object, message: object) -> object:
+        if self._chrome is not None:
+            handled = self._chrome.handle(event_type, message)
+            if handled is not None:
+                return handled
+        return super().nativeEvent(event_type, message)
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange:
+            self.top_bar.show_window_state()
 
     # ---------------------------------------------------------------- closing
 

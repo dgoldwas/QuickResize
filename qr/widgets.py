@@ -43,6 +43,12 @@ def label(text: str = "", role: str | None = None, wrap: bool = False) -> QLabel
     return widget
 
 
+def set_prop(widget: QWidget, name: str, value: object) -> None:
+    if widget.property(name) != value:
+        widget.setProperty(name, value)
+        repolish(widget)
+
+
 class _IconButton(QPushButton):
     def __init__(self, text: str, name: str, color_role: str):
         super().__init__(text)
@@ -91,17 +97,18 @@ def repolish(widget: QWidget) -> None:
 class ElidedLabel(QLabel):
     """A one-line label that shortens long text instead of widening its parent."""
 
-    def __init__(self, role: str = "message", parent: QWidget | None = None):
+    def __init__(self, role: str = "message", mode: Qt.TextElideMode = Qt.TextElideMode.ElideMiddle, parent: QWidget | None = None):
         super().__init__(parent)
         self.setProperty("role", role)
+        self._mode = mode
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.setTextFormat(Qt.TextFormat.PlainText)
 
     def paintEvent(self, _event: QPaintEvent) -> None:
         painter = QPainter(self)
         painter.setPen(self.palette().windowText().color())
-        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideMiddle, self.width())
-        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
+        text = self.fontMetrics().elidedText(self.text(), self._mode, self.contentsRect().width())
+        painter.drawText(self.contentsRect(), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
 
 
 class IconLabel(QWidget):
